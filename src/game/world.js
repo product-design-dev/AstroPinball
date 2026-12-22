@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {walls,bumpers} from './physics'
+import {walls,bumpers,bat} from './physics'
 
 const pink=0xff469d,blue=0x425ada,ice=0x42faff,navy=0x17124e,purple=0x9987ff,gold=0xffaa25,white=0xfffaff
 const pi=Math.PI
@@ -58,7 +58,7 @@ export function buildWorld(){
   surface.width=1024;surface.height=1792
   const paint=surface.getContext('2d')
   const base=paint.createLinearGradient(0,0,0,1792)
-  base.addColorStop(0,'#080844');base.addColorStop(.38,'#0652ae');base.addColorStop(.75,'#10358b');base.addColorStop(1,'#090938')
+  base.addColorStop(0,'#080844');base.addColorStop(.38,'#007bc3');base.addColorStop(.75,'#11569b');base.addColorStop(1,'#0a2051')
   paint.fillStyle=base;paint.fillRect(0,0,1024,1792)
   paint.scale(102.4,102.4)
   function pool(x,z,r,color){
@@ -89,7 +89,45 @@ export function buildWorld(){
   pool(7.04,7.9,1.2,'#ff17bb')
   pool(4.44,12.36,2.3,'#008cfa')
   for(const x of [2.47,6.41])pool(x,15.4,1.7,'#f830b7')
+  // Printed orbital guides and inset lamps on the lacquered deck.
+  function arc(x,z,r,start,end,w,color){
+    paint.strokeStyle=color;paint.lineWidth=w
+    paint.beginPath();paint.arc(x,z,r,start,end);paint.stroke()
+  }
+  for(const d of [-1,1]){
+    paint.save()
+    paint.translate(4.44,0);paint.scale(d,1)
+    for(const r of [2,2.13,2.58])arc(0,12.36,r,-1.17,.96,.025,'#08155c77')
+    for(let i=0;i<9;i++){
+      const a=-1.04+i*.22,x=2.35*Math.cos(a),z=12.36+2.35*Math.sin(a)
+      arc(x,z,.102,0,2*pi,.016,'#65cdfa')
+      arc(x,z,.037,0,2*pi,.054,i%3?'#318fdc':'#ffcc51')
+    }
+    for(let i=0;i<17;i++){
+      const a=i*.111-1.36
+      arc(0,16.28,.78,pi+a,pi+a+.056,.16,'#41e4ff')
+    }
+    for(const x of [3.44,3.84]){
+      paint.fillStyle='#6dfeff99';paint.fillRect(x,9.2,.021,4.06)
+    }
+    for(let i=0;i<9;i++){
+      const z=9.6+i*.433
+      arc(3.65,z,.105,0,2*pi,.022,'#a2fbff')
+      arc(3.65,z,.052,0,2*pi,.045,i%3?'#00caff':'#ffd84e')
+    }
+    paint.restore()
+  }
+  for(let i=0;i<6;i++){
+    const x=6.76-i*.29,z=8.57+i*.61
+    pool(x,z,.32,'#ff72bf')
+    arc(x,z,.112,0,2*pi,.028,'#ffcee9')
+  }
+  for(const [x,z,label] of [[7.04,8.79,'MOON'],[2.65,4.69,'2×'],[4.44,14.44,'A S T R O']]){
+    paint.textAlign='center';paint.font='900 .23px system-ui'
+    paint.fillStyle='#b0eeff';paint.fillText(label,x,z)
+  }
   const deckMap=new T.CanvasTexture(surface)
+  deckMap.anisotropy=8
   deckMap.colorSpace=T.SRGBColorSpace
   const {position,uv}=deck.geometry.attributes
   for(let i=0;i<position.count;i++)uv.setXY(i,position.getX(i)/10,1-position.getZ(i)/17.5)
@@ -105,16 +143,82 @@ export function buildWorld(){
       pipe(root,pts.map(([x,z])=>[x,h,z]),r,color,lit)
     }
   }
+  const slings=[]
   for(const [i,pts] of walls.entries()){
     const p=pts.map(([x,z])=>[x*10,z*10])
     if(i>=2){
-      slab(p,.35,pink)
-      for(const [x,z] of p.slice(1))drum(root,x,.43,z,.076,.1,white)
-    }
-    for(let j=1;j<p.length;j++){
-      const seg=p.slice(j-1,j+1)
-      pipe(root,seg.map(([x,z])=>[x,.15,z]),.114,i<2?blue:navy)
-      pipe(root,seg.map(([x,z])=>[x,.27,z]),.039,i<2?white:ice,true)
+      const side=i===2?1:-1
+      const x0=i===2?0:8.88
+      // Wrap each layer around the three posts with tangent circular corners.
+      const posts=[[1.51,12.07],[1.53,13.13],[2.34,13.61]]
+      const normals=posts.map(([x,z],j)=>{
+        const [u,v]=posts[(j+1)%3]
+        return Math.atan2(u-x,z-v)
+      })
+      function outline(radius){
+        const points=[]
+        posts.forEach(([x,z],j)=>{
+          const start=normals[(j+2)%3]
+          const sweep=(start-normals[j]+2*pi)%(2*pi)
+          for(let k=0;k<=20;k++){
+            const a=start-sweep*k/20
+            points.push([x0+side*(x+radius*Math.cos(a)),z+radius*Math.sin(a)])
+          }
+          // Subdivide the active face so the rubber can flex on impact.
+          if(j===2)for(let k=1;k<16;k++){
+            points.push([x0+side*(x+(posts[0][0]-x)*k/16+radius*Math.cos(normals[j])),
+              z+(posts[0][1]-z)*k/16+radius*Math.sin(normals[j])])
+          }
+        })
+        return points
+      }
+      const rubber=slab(outline(.208),.105,navy,.092)
+      const edge=slab(outline(.211),.012,ice,.205)
+      edge.material=mat(ice,true)
+      slab(outline(.174),.075,navy,.262)
+      const cap=slab(outline(.161),.066,pink,.375)
+      for(const band of [rubber,edge]){
+        const geom=band.geometry
+        const bent=geom.attributes.position.clone()
+        const nx=Math.cos(normals[2]),nz=Math.sin(normals[2])
+        const length=Math.hypot(.83,1.54)
+        for(let k=0;k<bent.count;k++){
+          const dx=side*(bent.getX(k)-x0)-posts[0][0]
+          const dz=bent.getZ(k)-posts[0][1]
+          const t=(dz*nx-dx*nz)/length
+          if(dx*nx+dz*nz<.19||t<=0||t>=1)continue
+          const bow=.2*Math.sin(pi*t)
+          bent.setX(k,bent.getX(k)+side*nx*bow)
+          bent.setZ(k,bent.getZ(k)+nz*bow)
+        }
+        geom.morphAttributes.position=[bent]
+        band.updateMorphTargets()
+      }
+      cap.material=cap.material.clone()
+      cap.material.emissive.setHex(0xff5279)
+      cap.material.emissiveIntensity=0
+      slings.push({cap,lamps:[],bands:[rubber,edge]})
+      for(const [u,z] of posts){
+        const x=x0+side*u
+        drum(root,x,.487,z,.082,.053,navy)
+        drum(root,x,.52,z,.045,.02,0x99cdff)
+      }
+      for(const [u,z] of [[1.69,12.71],[1.96,13.19]]){
+        const x=x0+side*u
+        drum(root,x,.49,z,.127,.05,blue)
+        slings[i-2].lamps.push(orb(root,x,.517,z,.098,white,.065,.098,true))
+      }
+    }else{
+      const side=i===0?1:-1,x=i===0?0:8.88
+      const guide=[[.03,13.83],[2.44,15.4],[2.29,15.63],[.02,14.29]].map(([u,z])=>[x+side*u,z])
+      slab(guide,.19,white)
+      slab(guide,.045,0x127cce,.23)
+      pipe(root,[[x,.31,14.23],[x+side*2.28,.31,15.59]],.026,gold,true)
+      for(let j=1;j<p.length;j++){
+        const seg=p.slice(j-1,j+1)
+        pipe(root,seg.map(([x,z])=>[x,.15,z]),.114,blue)
+        pipe(root,seg.map(([x,z])=>[x,.27,z]),.039,white,true)
+      }
     }
   }
   for(const r of [1.32,1.41,1.7])ring(root,4.44,.003,12.36,r,.014,0x368ade)
@@ -132,14 +236,48 @@ export function buildWorld(){
     const z=9.3+i*.51
     lights.push(pipe(root,[[3.96,.025,z+.23],[4.44,.025,z],[4.92,.025,z+.23]],.052,ice,true))
   }
+  // Enamel pivot medallions with a single rolled silver edge.
+  const bezel=new T.MeshStandardMaterial({color:0xd4eaff,metalness:.42,roughness:.22})
+  const enamel=new T.MeshStandardMaterial({color:0x16278e,roughness:.21})
+  const star=new T.Shape()
+  star.moveTo(0,.116)
+  star.quadraticCurveTo(.024,.025,.11,0)
+  star.quadraticCurveTo(.024,-.025,0,-.116)
+  star.quadraticCurveTo(-.024,-.025,-.11,0)
+  star.quadraticCurveTo(-.024,.025,0,.116)
+  const inlay=new T.ExtrudeGeometry(star,{depth:.003,bevelSize:.005,bevelThickness:.002,bevelSegments:2})
+  inlay.rotateX(-pi/2)
+  function pivotCap(o){
+    drum(o,0,.287,0,.181,.015,0x423073)
+    mesh(o,new T.TorusGeometry(.155,.022,12,48),bezel,0,.301,0).rotation.x=pi/2
+    mesh(o,new T.CylinderGeometry(.139,.142,.022,48),enamel,0,.301,0)
+    mesh(o,inlay,mat(0xffd452,true),0,.314,0)
+  }
   const paddles=[0,1].map(i=>{
     const o=group(root,i?6.41:2.47,.22,15.4)
-    const end=i?-1.39:1.39
-    for(const [h,r,color] of [[0,.233,pink],[.095,.184,white]]){
-      pipe(o,[[0,h,0],[end,h,0]],r,color)
-      for(const x of [0,end])orb(o,x,h,0,r,color)
+    const length=bat.length*10
+    const end=i?-length:length
+    const angle=Math.acos((bat.heel-bat.tip)/bat.length)
+    // Join the two end arcs at their common tangents.
+    function layer(inset,base,depth,bevel,color){
+      const heel=bat.heel*10-inset-bevel
+      const tip=bat.tip*10-inset-bevel
+      const shape=new T.Shape()
+      shape.absarc(0,0,heel,angle,2*pi-angle,false)
+      shape.absarc(length,0,tip,-angle,angle,false)
+      shape.closePath()
+      const geo=new T.ExtrudeGeometry(shape,{depth,bevelSize:bevel,bevelThickness:bevel,bevelSegments:4})
+      geo.rotateX(-pi/2)
+      if(i)geo.rotateY(pi)
+      mesh(o,geo,mat(color),0,base,0)
     }
-    drum(o,0,.29,0,.105,.036,gold)
+    layer(.036,-.129,.385,.025,white)
+    layer(0,-.074,.195,.026,pink)
+    pivotCap(o)
+    const under=shade(0,0,.48)
+    o.add(under)
+    under.position.set(end*.5,-.196,0)
+    under.scale.x=2.33
     return o
   })
   // The front of the helix follows the striker. Its rear seat stays fixed.
@@ -212,6 +350,7 @@ export function buildWorld(){
   belt.rotation.y=.37
   for(const d of [-1,1])eye(planet,d*.19,.29,.58,.122)
   pipe(planet,[[-.17,.09,.696],[0,.025,.72],[.17,.09,.696]],.019,navy)
+  shade(6.52,3,1.67)
   const moon=group(root,6.52,1.18,2.9)
   moon.rotation.x=-.47
   orb(moon,0,0,0,1.24,0xb3a5ff)
@@ -230,10 +369,34 @@ export function buildWorld(){
     tube.push([7.04+1.04*Math.sin(f*pi)-.52*f,.29+1.2*f,7.9-5*f])
   }
   const glass=pipe(root,tube,.435,white)
-  glass.material=new T.MeshPhongMaterial({color:0xb1edff,transparent:true,opacity:.22,shininess:85,depthWrite:false})
+  glass.material=new T.MeshPhongMaterial({color:0xb1edff,transparent:true,opacity:.32,shininess:85,depthWrite:false})
   const strips=[-1,1].map(d=>pipe(root,tube.map(([x,y,z])=>[x+d*.39,y+.135,z]),.035,pink,true))
   pipe(root,tube.map(([x,y,z])=>[x-.23,y+.36,z]),.014,white,true)
   ring(root,7.04,.035,7.9,.57,.04,pink)
+  // The launch crew and their runway lights sit outside the live rail.
+  const platform=group(root,11.48,0,14.85)
+  drum(platform,0,.19,0,1.21,1.45,blue)
+  ring(platform,0,.91,0,1.16,.063,ice)
+  drum(platform,0,.97,0,1.14,.12,navy)
+  ring(platform,0,1.04,0,.89,.022,pink)
+  const pilot=group(platform,0,1.05,0)
+  pilot.rotation.y=-.61
+  for(const side of [-1,1]){
+    orb(pilot,side*.21,.094,.15,.164,pink,.11,.25)
+    antenna(pilot,side*.33,1.01,ice)
+  }
+  orb(pilot,0,.55,0,.51,gold,.515,.49)
+  eye(pilot,0,.72,.373,.262)
+  pipe(pilot,[[-.11,.39,.46],[0,.34,.48],[.11,.39,.46]],.021,navy)
+  const arm=group(pilot,-.39,.48,0)
+  pipe(arm,[[0,0,0],[-.28,.12,0],[-.32,.45,0]],.081,gold)
+  orb(arm,-.32,.46,0,.13,pink)
+  const runway=Array.from({length:7},(_,i)=>{
+    const z=13.07-i*.54
+    drum(root,10.51,.15,z,.15,1.33,blue)
+    ring(root,10.51,.78,z,.148,.026,white)
+    return orb(root,10.51,.83,z,.139,ice,.12,.139,true)
+  })
   // Lunar banks flank the live lanes.
   for(let i=0;i<26;i++){
     const side=i%2?1:-1,z=Math.floor(i/2)*2.2-8
@@ -286,6 +449,11 @@ export function buildWorld(){
   reflection.mapping=T.EquirectangularReflectionMapping
   reflection.colorSpace=T.SRGBColorSpace
   ball.material=new T.MeshStandardMaterial({metalness:.92,roughness:.09,envMap:reflection,envMapIntensity:1.6})
+  for(let i=0;i<12;i++){
+    ctx.fillStyle=i%2?'#ffffff':'#182966'
+    ctx.fillRect(i*22,34+i%4*4,8,19)
+  }
+  reflection.needsUpdate=true
   const shadow=shade(0,0,.445)
   const locator=ring(root,0,0,0,.338,.021,white)
   const floor=mesh(root,new T.PlaneGeometry(100,100),mat(0x29276f),0,-4.5,0)
@@ -294,6 +462,12 @@ export function buildWorld(){
   stars.setAttribute('position',new T.Float32BufferAttribute(Array.from({length:950},(_,i)=>[Math.sin(i*541)*32,Math.sin(i*293)*16,-12-Math.abs(Math.sin(i))*16]).flat(),3))
   root.add(new T.Points(stars,new T.PointsMaterial({size:.062,color:0xc6eeff})))
   function update(g,time){
+    pilot.scale.y=1+.04*Math.sin(time*4)+.115*g.pull
+    arm.rotation.z=.24+.39*Math.sin(time*5)
+    runway.forEach((light,i)=>{
+      const lit=g.phase==='launch'||g.pull*7>i
+      light.material=mat(lit?gold:ice,true)
+    })
     striker.position.z=14.86+g.pull
     coil.position.z=15.07+g.pull
     coil.scale.z=(1.63-g.pull)/1.63
@@ -303,6 +477,14 @@ export function buildWorld(){
     locator.position.set(ball.position.x,.054,ball.position.z)
     locator.visible=ball.visible&&g.phase!=='tube'
     shadow.visible=ball.visible;shadow.position.set(g.x*10,.018,g.y*10)
+    slings.forEach(({cap,lamps,bands},i)=>{
+      const age=.16-g.sling[i]
+      const pulse=g.sling[i]/.16
+      cap.material.emissiveIntensity=1.65*pulse*pulse
+      lamps.forEach(lamp=>lamp.material=mat(pulse>.22?gold:white,true))
+      const snap=pulse*Math.cos(age*56)*Math.exp(-age*15)
+      bands.forEach(band=>band.morphTargetInfluences[0]=snap)
+    })
     paddles.forEach((o,i)=>o.rotation.y=(i?1:-1)*g.angles[i])
     aliens.forEach(({o,head,halo},i)=>{
       const active=g.lights&(1<<i)
@@ -313,7 +495,7 @@ export function buildWorld(){
       head.position.y=1.02+.045*Math.sin(time*3+i)+hit*(.16+i*.14)
       head.rotation.y=.21*Math.sin(time*2+i)+hit*(i-1)
     })
-    eyes.forEach(o=>o.scale.y=g.lights===7?1:.22)
+    eyes.forEach(o=>o.scale.y=g.lights===7?1:.4)
     strips.forEach(o=>o.material=mat(g.lights===7&&Math.sin(time*10)>0?white:pink,true))
     planet.rotation.y=.34*Math.sin(time)+.6*g.flash[3]
     belt.material=mat(g.mult===2?ice:pink,true)

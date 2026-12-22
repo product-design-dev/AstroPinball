@@ -1,7 +1,9 @@
 import {createRoot} from 'react-dom/client'
 import {useEffect,useMemo,useRef} from 'react'
 import {Canvas,useFrame} from '@react-three/fiber'
-import {MathUtils,NoToneMapping} from 'three'
+import {createSplashes} from './game/splashes'
+import {createCameraRig} from './game/camera'
+import {NoToneMapping} from 'three'
 import {ready,createGame} from './game/physics'
 import {buildWorld} from './game/world'
 
@@ -106,8 +108,8 @@ function Stage(){
   const world=useMemo(buildWorld,[])
   const hud=useRef(null)
   const time=useRef(0)
-  const intro=useRef(0)
-  const follow=useRef({x:0,z:0,pull:0})
+  const splashes=useMemo(()=>createSplashes($("#splashes")),[])
+  const frame=useMemo(createCameraRig,[])
   useEffect(()=>{
     audio=createSound()
     restart()
@@ -129,28 +131,9 @@ function Stage(){
     g.advance(dt)
     audio.update(g)
     if(!g.paused)time.current+=dt
-    intro.current=g.phase==='ready'&&!g.charging?Math.min(1,intro.current+dt*.53):1
-    const u=MathUtils.smootherstep(intro.current,0,1)
-    const aspect=size.width/size.height
-    const narrow=Math.max(0,Math.min(1,(1.15-aspect)*1.65))
-    const focus=g.phase==='live'||g.phase==='tube'
-    const target=follow.current
-    if(!g.paused){
-      target.pull=MathUtils.damp(target.pull,g.charging?g.pull:0,9,dt)
-      target.x=MathUtils.damp(target.x,focus?(g.x-.5)*1.6:0,5,dt)
-      target.z=MathUtils.damp(target.z,focus?(g.y-.9)*1.22:0,5,dt)
-    }
-    const {x:dx,z:dz,pull}=target
-    const distance=Math.max(1,.69/aspect)
-    const a=g.phase==="ready"?1-Math.exp(-dt*6):1
-    const x=5+dx+pull*.64*(1-narrow)
-    const y=(4.7+u*(10.9+narrow*4.5))*distance
-    const z=10+(9.7+u*(3.4-narrow*6))*distance+dz+pull*1.25
-    camera.position.x=MathUtils.lerp(camera.position.x,x,a)
-    camera.position.y=MathUtils.lerp(camera.position.y,y,a)
-    camera.position.z=MathUtils.lerp(camera.position.z,z,a)
-    camera.lookAt(5+dx*.68+pull*.52*(1-narrow),0,4.7+u*5.48+dz*.35+pull*1.45)
+    frame(camera,size.width/size.height,g,dt)
     world.update(g,time.current)
+    splashes(camera,size,g)
     hud.current()
   })
   return <>

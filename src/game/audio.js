@@ -1,13 +1,22 @@
 // Generate the mechanical transients and musical cues locally after a gesture.
 export function createSound(){
   let ctx,master,noise,roll,filter,muted=false
+  const last=new Map()
+  const spacing={rail:.065,flip:.025,release:.025,sling:.065,bumper:.04,spring:.034}
   function unlock(){
     if(!window.AudioContext)return
     if(!ctx){
       ctx=new AudioContext()
       master=ctx.createGain()
       master.gain.value=muted?0:.58
-      master.connect(ctx.destination)
+      // Leave ordinary hits unchanged and round off unusually loud sums.
+      const limiter=ctx.createWaveShaper()
+      limiter.curve=Float32Array.from({length:4097},(_,i)=>{
+        const x=i/2048-1
+        if(Math.abs(x)<=.55)return x
+        return Math.sign(x)*(.55+.36*Math.tanh((Math.abs(x)-.55)/.36))
+      })
+      master.connect(limiter).connect(ctx.destination)
       noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
       const samples=noise.getChannelData(0)
       for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
@@ -16,6 +25,7 @@ export function createSound(){
       source.loop=true
       filter=ctx.createBiquadFilter()
       filter.type='lowpass'
+      filter.Q.value=-5
       roll=ctx.createGain()
       roll.gain.value=0
       source.connect(filter).connect(roll).connect(master)
@@ -27,7 +37,7 @@ export function createSound(){
     const start=ctx.currentTime+delay
     const env=ctx.createGain()
     env.gain.setValueAtTime(0,start)
-    env.gain.linearRampToValueAtTime(level,start+.003)
+    env.gain.linearRampToValueAtTime(type==='noise'?level*.58:level,start+.004)
     env.gain.exponentialRampToValueAtTime(.0001,start+length)
     env.connect(master)
     const hiss=type==='noise'
@@ -46,6 +56,12 @@ export function createSound(){
   }
   function play(kind,n=1){
     if(!ctx||muted)return
+    // A single render frame can include many physics substeps on the same contact.
+    if(spacing[kind]){
+      const key=kind==='bumper'?'bumper'+n:kind
+      if(ctx.currentTime-last.get(key)<spacing[kind])return
+      last.set(key,ctx.currentTime)
+    }
     switch(kind){
       case 'spring':
         note(850+700*n,520,.052,.14,0,'noise')
@@ -62,7 +78,7 @@ export function createSound(){
         note(2800,700,.052,.25,0,'noise')
         break
       case 'rail':
-        note(2300,510,.051,.13*n,0,'noise')
+        note(1400,390,.045,.075*n,0,'noise')
         note(410,224,.062,.063*n)
         break
       case 'bumper':{
@@ -72,7 +88,11 @@ export function createSound(){
         note(pitch*2,pitch*2,.19,.065,.025)
         break
       }
-      case 'sling':note(345,93,.16,.23,0,'triangle');break
+      case 'sling':
+        note(193,64,.11,.25)
+        note(428,116,.17,.17,.005,'triangle')
+        note(1750,570,.045,.12,0,'noise')
+        break
       case 'tube':note(205,1460,.66,.19);note(350,3700,.64,.2,0,'noise');break
       case 'jackpot':case 'drain':
         ;(kind==='drain'?[392,294,196]:[523,659,784,1047,1319,1568]).forEach((f,i)=>note(f,f,.39,.17,i*.09,'triangle'))
@@ -88,8 +108,8 @@ export function createSound(){
     update(g){
       if(!ctx)return
       const speed=g.paused?0:g.phase==='live'?Math.hypot(g.vx,g.vy):g.phase==='launch'?g.speed:0
-      roll.gain.setTargetAtTime(Math.min(speed*.055,.22),ctx.currentTime,.04)
-      filter.frequency.setTargetAtTime(125+speed*144,ctx.currentTime,.06)
+      roll.gain.setTargetAtTime(Math.min(speed*.021,.08),ctx.currentTime,.04)
+      filter.frequency.setTargetAtTime(95+speed*72,ctx.currentTime,.06)
     },
     dispose(){ctx?.close()}
   }

@@ -88,3 +88,42 @@ test('weak drag rolls back and can be retried without consuming a ball',()=>{
   assert.equal(g.phase,'ready')
   g.dispose()
 })
+
+for(const side of [0,1]){
+  test('slingshot '+side+' fires once across the table on a slow face hit',()=>{
+    const sounds=[]
+    const g=createGame(kind=>sounds.push(kind))
+    try{
+      const direction=side===0?1:-1
+      Object.assign(g,{phase:'live',x:side?.628:.26,y:1.28,vx:-direction*.42,vy:0})
+      g.advance(.05)
+      assert.ok(g.vx*direction>2)
+      assert.ok(g.vy<0)
+      assert.ok(g.sling[side]>0)
+      assert.equal(g.sling[1-side],0)
+      assert.equal(sounds.filter(kind=>kind==='sling').length,1)
+      assert.equal(g.score,10)
+      assert.deepEqual(g.awards.map(a=>a.points),[10])
+      g.advance(.1)
+      g.advance(.05)
+      assert.equal(g.sling[side],0)
+    }finally{g.dispose()}
+  })
+}
+
+test('alien score feedback pauses and expires independently of the score',()=>{
+  const g=createGame()
+  try{
+    g.launch()
+    for(let i=0;i<10;i++)g.advance(.1)
+    assert.deepEqual(g.awards.map(a=>a.points),[100])
+    const age=g.awards[0].age
+    g.paused=true
+    g.advance(.1)
+    assert.equal(g.awards[0].age,age)
+    g.paused=false
+    for(let i=0;i<7;i++)g.advance(.1)
+    assert.ok(!g.awards.some(a=>a.points===100))
+    assert.ok(g.score>=100)
+  }finally{g.dispose()}
+})
