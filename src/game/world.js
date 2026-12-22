@@ -1,8 +1,11 @@
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {lunarGround,lookout} from './lunar.js'
+import {createAlien,createGreeter,createMoon} from './aliens.js'
 import {tunnelPoint} from './tunnel.js'
 import * as T from 'three'
 import {backRail,walls,bumpers,bat} from './physics'
 
-const pink=0xff469d,blue=0x425ada,ice=0x42faff,navy=0x17124e,purple=0x9987ff,gold=0xffaa25,white=0xfffaff
+const pink=0xff469d,blue=0x425ada,ice=0x42faff,navy=0x17124e,gold=0xffaa25,white=0xfffaff
 const pi=Math.PI
 export function buildWorld(){
   const root=new T.Group(),materials=new Map()
@@ -287,6 +290,41 @@ export function buildWorld(){
   // The front of the helix follows the striker. Its rear seat stays fixed.
   const striker=group(root,9.44,.28,14.86)
   const steel=new T.MeshStandardMaterial({color:0xd2e0ff,metalness:.72,roughness:.28})
+  // Player end: the lockdown bar stops at the shooter lane.
+  const cabinet=group(root,0,0,17.2)
+  function trim(x,y,z,w,h,d,r,finish){
+    return mesh(cabinet,new RoundedBoxGeometry(w,h,d,3,r),
+      finish.isMaterial?finish:mat(finish),x,y,z)
+  }
+  const cabinetBlue=mat(0x3545ae)
+  const brushed=new T.MeshStandardMaterial({color:0x9eade2,metalness:.48,roughness:.39})
+  trim(5,-.265,.08,10.38,.52,.52,.105,cabinetBlue)
+  trim(5,-.285,.338,10.04,.31,.04,.018,navy)
+  trim(5,-.09,.335,10.06,.035,.04,.016,mat(ice,true))
+  trim(4.44,.091,.028,9.26,.38,.64,.115,navy)
+  trim(4.44,.211,.025,9.28,.235,.64,.105,brushed)
+  for(const x of [0,8.88,10]){
+    trim(x,.115,-.023,.4,.486,.76,.105,cabinetBlue)
+    drum(cabinet,x,.363,-.02,.086,.022,navy)
+    drum(cabinet,x,.378,-.02,.059,.019,white)
+    trim(x,.389,-.02,.078,.006,.018,.003,navy)
+  }
+  for(const side of [-1,1]){
+    for(let i=0;i<6;i++){
+      trim(4.44+side*(2.64+i*.16),.329,.026,.063,.012,.275,.006,navy).rotation.y=side*.35
+    }
+    trim(4.44+side*1.49,.329,.025,1.72,.009,.027,.004,cabinetBlue)
+  }
+  // A miniature version of the center playfield planet, inlaid in the bar.
+  const badge=group(cabinet,4.44,.335,.025)
+  orb(badge,0,0,0,.456,navy,.044,.253)
+  orb(badge,0,.045,0,.149,gold,.026,.149)
+  const badgeRing=ring(badge,0,.067,0,.277,.023,pink)
+  badgeRing.scale.y=.25
+  badgeRing.rotation.order='YXZ'
+  badgeRing.rotation.y=.32
+  trim(9.44,-.095,-.19,.82,.18,.42,.066,navy)
+  trim(4.44,.002,-.411,1.55,.024,.32,.012,0x080524)
   function collar(parent,z,r,length,finish,round=.018){
     const h=length/2
     const profile=new T.Path()
@@ -356,10 +394,6 @@ export function buildWorld(){
     orb(p,x,y+.045,z+r*1.18,r*.51,navy)
     orb(p,x-r*.22,y+r*.35,z+r*1.61,r*.17,white,r*.17,r*.17,true)
   }
-  function antenna(p,x,y,col){
-    pipe(p,[[x*.45,y,0],[x,y+.28,0]],.025,col)
-    orb(p,x,y+.28,0,.069,col,.069,.069,true)
-  }
   // Turn the skirt and molded cap once and reuse them on all three bumpers.
   const skirtProfile=new T.Path()
   skirtProfile.moveTo(.29,.032)
@@ -400,25 +434,11 @@ export function buildWorld(){
     for(const side of [-1,1]){
       mesh(o,new T.CylinderGeometry(.041,.049,.028,12),chrome,side*.518,.79,0)
     }
-    const head=group(o,0,1.17,0)
-    head.rotation.x=-.46
-    const col=[0xff88c7,0x9692ff,gold][i]
-    orb(head,0,0,0,.345,col,i===1?.43:.31)
-    for(const d of [-1,1]){
-      orb(head,d*.2,-.25,.08,.11,col,.14,.13)
-      if(i!==2){eye(head,d*.117,.083,.265,.105);antenna(head,d*.205,.23,i?pink:gold)}
-    }
-    if(i===0){
-      pipe(head,[[0,-.07,.21],[0,-.02,.57]],.092,pink)
-      ring(head,0,-.02,.57,.101,.033,0xff90cb,false).rotation.x=0
-      orb(head,0,-.02,.571,.079,navy,.079,.012)
-    }else if(i===1)antenna(head,0,.35,pink)
-    else{
-      eye(head,0,.045,.27,.174)
-      pipe(head,[[0,.27,0],[-.076,.36,0],[.08,.45,0],[0,.56,0]],.023,gold)
-      orb(head,0,.59,0,.084,0xfffcaa,.084,.084,true)
-    }
-    return {head,halo,lens,strike,skirt}
+    const seatShadow=mesh(o,new T.PlaneGeometry(.77,.77),shadowMat,0,.835,0)
+    seatShadow.rotation.x=-pi/2
+    const alien=createAlien(i)
+    o.add(alien.root)
+    return {seatShadow,alien,halo,lens,strike,skirt}
   })
   shade(2.65,3.5,1.15)
   const planet=group(root,2.65,.82,3.5)
@@ -428,29 +448,23 @@ export function buildWorld(){
   for(const d of [-1,1])eye(planet,d*.19,.29,.58,.122)
   pipe(planet,[[-.17,.09,.696],[0,.025,.72],[.17,.09,.696]],.019,navy)
   shade(6.52,3,1.67)
-  const moon=group(root,6.52,1.18,2.9)
-  moon.rotation.x=-.47
-  orb(moon,0,0,0,1.24,0xb3a5ff)
-  for(const [x,y,r] of [[-.78,.59,.16],[.55,.89,.12],[.93,-.24,.22],[-.85,-.44,.12]]){
-    const z=Math.sqrt(1.53-x*x-y*y)
-    orb(moon,x,y,z,r,0x8972d4,r,.075)
-  }
-  const eyes=[-1,1].map(d=>{
-    const o=group(moon,d*.379,.345,1.091)
-    eye(o,0,0,0,.24);return o
-  })
-  orb(moon,0,-.31,1.154,.54,0x080322,.49,.13)
+  const moon=createMoon()
+  root.add(moon.root)
+  moon.root.position.set(6.52,1.18,2.9)
+  moon.root.rotation.x=-.22
   const tunnelParts=root.children.length
   // A clear bore with stronger reflections along the silhouette.
-  const path=new T.CatmullRomCurve3(Array.from({length:81},(_,i)=>
+  const path=new T.CatmullRomCurve3(Array.from({length:91},(_,i)=>
     new T.Vector3(...tunnelPoint(i/100))))
   const glass=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,
     vertexShader:`
       varying vec3 n;
       varying vec3 view;
+      varying float travel;
       void main(){
         vec4 p=modelViewMatrix*vec4(position,1.);
+        travel=uv.x;
         n=normalMatrix*normal;
         view=-p.xyz;
         gl_Position=projectionMatrix*p;
@@ -458,13 +472,14 @@ export function buildWorld(){
     fragmentShader:`
       varying vec3 n;
       varying vec3 view;
+      varying float travel;
       void main(){
         vec3 normal=normalize(n);
         vec3 eye=normalize(view);
         float rim=pow(1.-abs(dot(normal,eye)),2.);
         float shine=pow(max(0.,dot(reflect(-eye,normal),normalize(vec3(-.55,.82,.18)))),16.);
         vec3 color=mix(vec3(.16,.48,.94),vec3(.78,.98,1.),rim+shine);
-        gl_FragColor=vec4(color,.105+.58*rim+.48*shine);
+        gl_FragColor=vec4(color,(.105+.58*rim+.48*shine)*(1.-smoothstep(.84,1.,travel)));
         #include <colorspace_fragment>
       }`
   })
@@ -480,7 +495,18 @@ export function buildWorld(){
       return path.getPointAt(t).addScaledVector(side,radius*Math.cos(angle))
         .addScaledVector(top,radius*Math.sin(angle)).toArray()
     })
-    return pipe(root,pts,width,color,true)
+    // Taper the trim into the shadow inside the moon.
+    const rail=pipe(root,pts,width,color,true)
+    const {position,uv}=rail.geometry.attributes
+    const centerline=rail.geometry.parameters.path
+    const vertex=new T.Vector3()
+    for(let i=0;i<position.count;i++){
+      const t=uv.getX(i)
+      if(t<.84)continue
+      vertex.fromBufferAttribute(position,i).lerp(centerline.getPointAt(t),T.MathUtils.smoothstep(t,.84,.97))
+      position.setXYZ(i,vertex.x,vertex.y,vertex.z)
+    }
+    return rail
   }
   for(const sign of [-1,1]){
     const angle=sign===1?-.18:pi+.18
@@ -526,72 +552,15 @@ export function buildWorld(){
     const [x,,z]=tunnelPoint(.04+i*.14)
     shade(x,z,.69)
   }
-  // The launch crew and their runway lights sit outside the live rail.
-  const platform=group(root,11.48,0,14.85)
-  drum(platform,0,.19,0,1.21,1.45,blue)
-  ring(platform,0,.91,0,1.16,.063,ice)
-  drum(platform,0,.97,0,1.14,.12,navy)
-  ring(platform,0,1.04,0,.89,.022,pink)
-  const pilot=group(platform,0,1.05,0)
-  pilot.rotation.y=-.61
-  for(const side of [-1,1]){
-    orb(pilot,side*.21,.094,.15,.164,pink,.11,.25)
-    antenna(pilot,side*.33,1.01,ice)
-  }
-  orb(pilot,0,.55,0,.51,gold,.515,.49)
-  eye(pilot,0,.72,.373,.262)
-  pipe(pilot,[[-.11,.39,.46],[0,.34,.48],[.11,.39,.46]],.021,navy)
-  const arm=group(pilot,-.39,.48,0)
-  pipe(arm,[[0,0,0],[-.28,.12,0],[-.32,.45,0]],.081,gold)
-  orb(arm,-.32,.46,0,.13,pink)
-  const runway=Array.from({length:7},(_,i)=>{
-    const z=13.07-i*.54
-    drum(root,10.51,.15,z,.15,1.33,blue)
-    ring(root,10.51,.78,z,.148,.026,white)
-    return orb(root,10.51,.83,z,.139,ice,.12,.139,true)
-  })
-  // Lunar banks flank the live lanes.
-  for(let i=0;i<26;i++){
-    const side=i%2?1:-1,z=Math.floor(i/2)*2.2-8
-    const x=5+side*(8.35+Math.sin(i*7)*1.22)
-    const h=2.4+Math.sin(i*2)*.84
-    orb(root,x,-2.1,z,3.1,i%3?0x7877df:0x9191ef,h,3.7)
-    if(i%3===0){
-      ring(root,x,h-2.15,z,.59,.096,0x9e9bf3,false)
-      orb(root,x,h-2.07,z,.56,0x5954be,.06)
-    }else if(i%3===1){
-      for(const d of [-1,0,1]){
-        const y=h-1.29-.31*Math.abs(d)
-        pipe(root,[[x,h-2.4,z],[x+d*.33,y,z]],.036,0xf7adff)
-        orb(root,x+d*.33,y,z,.091,0xffdeff,.091,.091,true)
-      }
-    }
-  }
-  for(let i=0;i<12;i++)orb(root,-11+i*3,-2,-6-i%3,4,0x626bd5,4+i%3,4)
-  for(const [x,z] of [[-2,2],[12,4],[-5,11],[13,12],[1,-3],[10,-3]]){
-    const top=2.5
-    pipe(root,[[x,-1,z],[x+.26,1,z],[x,top,z]],.151,0xff8752)
-    for(let j=0;j<8;j++){
-      const a=j*pi/4
-      const leaf=group(root,x,top,z);leaf.rotation.y=a
-      orb(leaf,.61,0,0,.79,pink,.165,.244).rotation.z=-.37
-    }
-  }
-  const chute=[[-7,0,7],[-4,1,3],[-3,3,-2],[0,3.6,-4],[6,2.8,-5],[12,1,-1],[14,0,6]]
-  for(const [h,r,col] of [[0,.69,0x2776ff],[.18,.56,0x38c8ff]])pipe(root,chute.map(([x,y,z])=>[x,y+h,z]),r,col)
-  orb(root,-1.82,-.85,8.8,1.72,0x8c84ef,2.02,1.85)
-  const traveler=group(root,-1.82,1.16,8.8)
-  traveler.rotation.y=.31
-  for(const d of [-1,1]){
-    for(let j=0;j<8;j++)drum(traveler,d*.29,j*.19,0,.126,.193,j%2?gold:pink)
-    for(let j=-1;j<=1;j++)orb(traveler,d*.29+.118*j,0,.13,.1,gold,.105,.32).rotation.y=j*.41
-    const h=d<0?3.94:3.44
-    pipe(traveler,[[0,2.23,0],[d*.24,2.78,0],[d*.48,h,0]],.139,purple)
-    orb(traveler,d*.48,h,0,.31,purple);eye(traveler,d*.48,h,.18,.225)
-  }
-  orb(traveler,0,1.89,-.43,.75,gold,.69,.56)
-  orb(traveler,0,1.92,0,.57,purple,.76,.52)
-  for(const d of [-1,1])pipe(traveler,[[d*.47,2.1,0],[d*.67,1.8,.2],[d*.41,2.04,.44]],.112,purple)
+  // The greeter sits outside the live rail.
+  const greeter=createGreeter()
+  const stage=group(root,lookout.x,lookout.y,lookout.z)
+  stage.rotation.y=-.63
+  stage.add(greeter.root)
+  const footprint=mesh(stage,new T.PlaneGeometry(1.12,.74),shadowMat,0,.006,0)
+  footprint.rotation.x=-pi/2
+  const landscape=lunarGround()
+  root.add(landscape)
   const ball=orb(root,0,0,0,.274,white)
   // Studio reflection bands keep the chrome readable from above.
   const env=document.createElement('canvas');env.width=256;env.height=128
@@ -607,6 +576,7 @@ export function buildWorld(){
     ctx.fillRect(i*22,34+i%4*4,8,19)
   }
   reflection.needsUpdate=true
+  brushed.envMap=reflection
   steel.envMap=reflection
   chrome.envMap=reflection
   const shadow=shade(0,0,.445)
@@ -616,22 +586,33 @@ export function buildWorld(){
   const stars=new T.BufferGeometry()
   stars.setAttribute('position',new T.Float32BufferAttribute(Array.from({length:950},(_,i)=>[Math.sin(i*541)*32,Math.sin(i*293)*16,-12-Math.abs(Math.sin(i))*16]).flat(),3))
   root.add(new T.Points(stars,new T.PointsMaterial({size:.062,color:0xc6eeff})))
-  function update(g,time){
-    pilot.scale.y=1+.04*Math.sin(time*4)+.115*g.pull
-    arm.rotation.z=.24+.39*Math.sin(time*5)
-    runway.forEach((light,i)=>{
-      const lit=g.phase==='launch'||g.pull*7>i
-      light.material=mat(lit?gold:ice,true)
-    })
+  let moonLights=0
+  let greetingGame,greetingStart,lastWave
+  function update(g,time,camera,started=true){
+    if(!started||g!==greetingGame){
+      greetingGame=g
+      greetingStart=time
+      lastWave=time
+    }
+    // Wait for a quiet moment, even if the wave is overdue.
+    const quiet=(g.phase==='ready'&&!g.charging)||
+      (g.phase==='live'&&g.y<.85&&Math.hypot(g.vx,g.vy)<1.6)
+    if(started&&!g.paused&&quiet&&time-lastWave>=24)lastWave=time
+    const progress=Math.min(1,(time-lastWave)/1.15)
+    const wrist=progress<1 ? .18*Math.sin(2*pi*progress)*Math.sin(pi*progress)**2:0
+    greeter.animate(time-greetingStart,g.pull,wrist)
+    footprint.position.x=greeter.root.position.x
     striker.position.z=14.86+g.pull
     coil.position.z=15.07+g.pull
     wire.morphTargetInfluences[0]=g.pull
     gauge.forEach((tick,i)=>tick.material=mat(g.pull*10>i?(i>7?pink:ice):blue,true))
     ball.position.set(g.x*10,g.phase==='tube'?g.height:.28,g.y*10)
+    // Let a drained ball disappear under the apron before the physics reset.
+    if(g.phase==='live')ball.position.y-=.64*T.MathUtils.smoothstep(g.y,1.646,1.69)
     ball.visible=g.phase!=='between'&&g.phase!=='over'&&(g.phase!=='tube'||g.transit<.8)
     locator.position.set(ball.position.x,.054,ball.position.z)
-    locator.visible=ball.visible&&g.phase!=='tube'
-    shadow.visible=ball.visible;shadow.position.set(g.x*10,.018,g.y*10)
+    locator.visible=ball.visible&&g.phase!=='tube'&&ball.position.y>0
+    shadow.visible=ball.visible&&ball.position.y>0;shadow.position.set(g.x*10,.018,g.y*10)
     slings.forEach(({cap,lamps,bands},i)=>{
       const age=.16-g.sling[i]
       const pulse=g.sling[i]/.16
@@ -641,7 +622,7 @@ export function buildWorld(){
       bands.forEach(band=>band.morphTargetInfluences[0]=snap)
     })
     paddles.forEach((o,i)=>o.rotation.y=(i?1:-1)*g.angles[i])
-    aliens.forEach(({head,halo,lens,strike,skirt},i)=>{
+    aliens.forEach(({seatShadow,alien,halo,lens,strike,skirt},i)=>{
       const active=g.lights&(1<<i)
       lights[i].material=mat(active?gold:0x4487cf,true)
       const age=.24-g.flash[i]
@@ -654,19 +635,28 @@ export function buildWorld(){
       skirt.scale.y=1-.24*snap
       halo.material=mat(age<.095?white:active?ice:0xffc6e6,true)
       lens.material=mat(age<.095?white:active?ice:0xff87db,true)
-      head.position.y=1.17+.016*Math.sin(time*3+i)+hit*(.13+i*.072)
-      head.rotation.y=.21*Math.sin(time*2+i)+hit*(i-1)
+      seatShadow.scale.setScalar(1-.28*hit)
+      const [u,v]=bumpers[i]
+      const view=camera?.position
+      const elevation=view&&i===2 ? Math.atan2(view.y-1.24,Math.hypot(view.x-u*10,view.z-v*10)) : undefined
+      alien.animate(time,hit,(g.x-u)*10,elevation)
     })
-    eyes.forEach(o=>o.scale.y=g.lights===7?1:.4)
+    // A jackpot clears the lights on entry. Hold the expression until the ball returns.
+    if(g.phase!=='tube')moonLights=g.lights
+    moon.animate(time,moonLights,camera)
     strips.forEach(o=>o.material=mat(g.lights===7&&Math.sin(time*10)>0?white:pink,true))
     planet.rotation.y=.34*Math.sin(time)+.6*g.flash[3]
     belt.material=mat(g.mult===2?ice:pink,true)
-    traveler.rotation.z=.043*Math.sin(time*2)
   }
   function dispose(){
     const resources=new Set(materials.values())
-    root.traverse(o=>{if(o.geometry)resources.add(o.geometry);if(o.material)resources.add(o.material)})
+    root.traverse(o=>{
+      if(o.isInstancedMesh)resources.add(o)
+      if(o.geometry)resources.add(o.geometry)
+      if(o.material)resources.add(o.material)
+    })
     resources.forEach(r=>r.dispose())
+    landscape.traverse(o=>o.material?.map?.dispose())
     deckMap.dispose();reflection.dispose();shadowMat.map.dispose()
   }
   return {root,update,dispose}

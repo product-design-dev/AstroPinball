@@ -211,7 +211,7 @@ function Stage(){
     audio.update(document.hidden?{phase:'silent'}:$('#intro').hidden?g:{phase:previewing?'intro':'silent'})
     if(!g.paused)time.current+=dt
     frame(camera,size.width/size.height,g,$("#intro").hidden?dt:0)
-    world.update(g,time.current)
+    world.update(g,time.current,camera,$("#intro").hidden)
     splashes(camera,size,g)
     hud.current()
   })
