@@ -24,14 +24,14 @@ function characterParts(){
     return add(parent,new T.TubeGeometry(path,Math.max(20,points.length*2),r,12),color)
   }
 
-  function makeEye(socket,x,y,z,r,rim,expressive=false){
+  function makeEye(socket,x,y,z,r,rim,expressive=false,white=0xffc8ee){
     const eye=new T.Group()
     socket.add(eye)
     eye.position.set(x,y,z)
     eye.scale.setScalar(r)
     const iris=new T.Group()
     add(eye,new T.TorusGeometry(1,.084,16,64),rim)
-    oval(eye,0xffc8ee,0,0,-.12,.98,.98,.72)
+    oval(eye,white,0,0,-.12,.98,.98,.72)
     // Rotate curved patches about the eyeball center so the pupil stays flush.
     const globe=new T.Group()
     eye.add(globe)
@@ -583,6 +583,68 @@ export function createMoon(){
       glints[0].scale.setScalar(.15*smoothstep(amount,.4,.8))
       glints[1].scale.setScalar(.064*smoothstep(amount,.25,.6))
     })
+  }
+  return {root,animate}
+}
+
+// Ringed multiplier bumper. Keep the face above the foreground antennae.
+export function createPlanet(){
+  const {add,oval,makeEye}=characterParts()
+  const root=new T.Group(),face=new T.Group()
+  root.add(face)
+  oval(root,0xffac37,0,0,0,.72)
+  const eyes=[-1,1].map(s=>{
+    const part=makeEye(face,s*.224,.125,.676,.175,0xffb845,false,0xf7ffff)
+    part.eye.rotation.y=s*.31
+    part.eye.rotation.x=-.15
+    return part
+  })
+  const grin=new T.Shape()
+  grin.moveTo(-.164,-.059)
+  grin.quadraticCurveTo(0,-.125,.164,-.059)
+  grin.bezierCurveTo(.15,-.162,.08,-.225,0,-.225)
+  grin.bezierCurveTo(-.08,-.225,-.15,-.162,-.164,-.059)
+  // Tilt the smile along the tangent of the lower face.
+  const mouth=add(face,new T.ShapeGeometry(grin,20),ink,0,-.032,.731)
+  mouth.rotation.x=.19
+  oval(mouth,0xff7045,0,-.182,.005,.078,.031,.008)
+  // Revolve a rounded band with a recessed light around the outer edge.
+  const profile=new T.Path()
+  profile.moveTo(.932,-.052)
+  profile.lineTo(1.104,-.052)
+  profile.quadraticCurveTo(1.142,-.052,1.142,-.014)
+  profile.lineTo(1.142,.014)
+  profile.quadraticCurveTo(1.142,.052,1.104,.052)
+  profile.lineTo(.932,.052)
+  profile.bezierCurveTo(.87,.052,.87,-.052,.932,-.052)
+  const belt=add(root,new T.LatheGeometry(profile.getPoints(8),96),0xff338d)
+  belt.position.y=-.08
+  belt.rotation.x=.055
+  belt.material.roughness=.28
+  const stripe=add(belt,new T.TorusGeometry(1.139,.015,12,96),'light')
+  stripe.rotation.x=Math.PI/2
+  stripe.material=new T.MeshBasicMaterial()
+  const orbit=add(belt,new T.TorusGeometry(.957,.012,12,96),'light',0,.05,0)
+  orbit.rotation.x=Math.PI/2
+  orbit.material=stripe.material
+  function animate(time,hit,ballX,mult,elevation){
+    const active=mult===2
+    belt.material.color.setHex(active?0x20dcef:0xff338d)
+    belt.material.emissive.copy(belt.material.color)
+    belt.material.emissiveIntensity=.12+hit
+    stripe.material.color.setHex(active?0xc6ffff:0xffb1dd)
+    belt.rotation.z=.36+.045*Math.sin(time*1.6)+hit*.24
+    face.rotation.x=-Math.max(.66,elevation)
+    face.rotation.y=.14+.065*Math.sin(time)+.12*Math.tanh(ballX*.5)
+    face.rotation.z=.065+.025*Math.sin(time*1.7)+.16*hit
+    const open=1-.93*Math.max(0,1-Math.abs(time%4.3-2.1)/.09)
+    for(const {eye,iris,r,x} of eyes){
+      eye.scale.y=r*open
+      eye.scale.z=r*(.54+.46*open)
+      iris.rotation.x=.25
+      iris.rotation.y=-x*1.48+.23*Math.tanh(ballX*.56)
+    }
+    root.position.y=1.19+.032*Math.sin(time*2)+.12*hit
   }
   return {root,animate}
 }
