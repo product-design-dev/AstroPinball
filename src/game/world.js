@@ -1,6 +1,6 @@
 import {tunnelPoint} from './tunnel.js'
 import * as T from 'three'
-import {walls,bumpers,bat} from './physics'
+import {backRail,walls,bumpers,bat} from './physics'
 
 const pink=0xff469d,blue=0x425ada,ice=0x42faff,navy=0x17124e,purple=0x9987ff,gold=0xffaa25,white=0xfffaff
 const pi=Math.PI
@@ -124,7 +124,7 @@ export function buildWorld(){
     arc(x,z,.112,0,2*pi,.028,'#ffcee9')
   }
   for(const [x,z,label] of [[7.04,8.79,'MOON'],[2.65,4.69,'2×'],[4.44,14.44,'A S T R O']]){
-    paint.textAlign='center';paint.font='900 .23px system-ui'
+    paint.textAlign='center';paint.font='800 .21px Orbitron,system-ui'
     paint.fillStyle='#b0eeff';paint.fillText(label,x,z)
   }
   const deckMap=new T.CanvasTexture(surface)
@@ -139,7 +139,7 @@ export function buildWorld(){
       shade(x+side*u*10,z,.57)
     }
   }
-  for(const pts of [outline,[[8.88,17.2],...arch(3.88)]]){
+  for(const pts of [outline,[[8.88,17.2],...backRail.map(([x,y])=>[10*x,10*y])]]){
     for(const [h,r,color,lit] of [[.04,.17,blue,false],[.2,.116,0xb69dff,false],[.305,.038,ice,true]]){
       pipe(root,pts.map(([x,z])=>[x,h,z]),r,color,lit)
     }

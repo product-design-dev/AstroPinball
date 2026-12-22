@@ -2,6 +2,11 @@ import {tunnelPoint} from './tunnel.js'
 import R from '@dimforge/rapier2d-compat'
 export const ready=R.init()
 export const bumpers=[[.296,.608],[.492,.608],[.394,.79],[.265,.35]]
+// Shared inner rail in table coordinates. The launch runs outside it.
+const railRadius=.388
+export const backRail=Array.from({length:51},(_,i)=>[
+  .5+railRadius*Math.cos(i*Math.PI/50),.5-railRadius*Math.sin(i*Math.PI/50)
+])
 export const walls=[[[0,.5],[0,1.38],[.247,1.54]],[[.888,.5],[.888,1.38],[.641,1.54]]]
 for(const x of [0,.888]){
   const d=x?-1:1
@@ -12,7 +17,10 @@ export function flipper(i,a){
   const x=i?.641:.247
   return [[x,1.54],[x+(i?-1:1)*bat.length*Math.cos(a),1.54+bat.length*Math.sin(a)]]
 }
-export const extraBallStep=5000
+const extraBallScores=[5000,10000]
+export function nextExtraBall(score){
+  return extraBallScores.find(target=>target>score)
+}
 export function createGame(sound=()=>{}){
   const g={score:0,lives:3,ballNumber:1,banked:0,extra:false,keys:[false,false],angles:[.42,.42],paused:false}
   const world=new R.World({x:0,y:3.35})
@@ -20,8 +28,11 @@ export function createGame(sound=()=>{}){
   world.timestep=dt
   const queue=new R.EventQueue(true)
   const targets=new Map()
-  const arch=Array.from({length:49},(_,i)=>[.444+.444*Math.cos(i*Math.PI/48),.5-.444*Math.sin(i*Math.PI/48)])
-  world.createCollider(R.ColliderDesc.polyline(new Float32Array(arch.flat())).setFriction(0).setRestitution(.7))
+  // Inset the contact surface by the thickness of the raised rail.
+  const arch=backRail.map(([x,y])=>[x,y].map(v=>.5+(v-.5)*(1-.012/railRadius)))
+  // Close the launch exit behind the ball once it clears the rail tip.
+  arch.push([0,.5])
+  const rail=world.createCollider(R.ColliderDesc.polyline(new Float32Array(arch.flat())).setFriction(0).setRestitution(.7))
   walls.forEach((path,i)=>path.slice(1).forEach(([u,v],j)=>{
     const [x,y]=path[j]
     const sling=i>1&&j===2
@@ -40,7 +51,7 @@ export function createGame(sound=()=>{}){
   g.dispose=()=>{queue.free();world.free()}
   g.awards=[]
   function award(points){
-    const earned=Math.floor((g.score+points)/extraBallStep)-Math.floor(g.score/extraBallStep)
+    const earned=extraBallScores.filter(target=>g.score<target&&target<=g.score+points).length
     g.score+=points
     g.lives+=earned
     g.banked+=earned
@@ -149,7 +160,7 @@ export function createGame(sound=()=>{}){
       }
       const s=elapsed*g.speed,a=Math.min(Math.PI,Math.max(0,(s-initial+.5)/.444))
       g.x=.5+.444*Math.cos(a);g.y=Math.max(.5,initial-s)-.444*Math.sin(a)
-      if(a===Math.PI){g.phase='live';g.pull=0;g.vx=1.25+(stroke-.35)*.82;g.vy=.63+(stroke-.35)*.55}
+      if(a===Math.PI){rail.setEnabled(false);g.phase='live';g.pull=0;g.vx=1.25+(stroke-.35)*.82;g.vy=.63+(stroke-.35)*.55}
       return
     }
     if(g.phase==='tube'){
@@ -169,6 +180,7 @@ export function createGame(sound=()=>{}){
     body.setTranslation({x:g.x,y:g.y},true)
     const incoming={x:g.vx/scale,y:g.vy/scale}
     body.setLinvel(incoming,true)
+    if(!rail.isEnabled()&&g.y>.54)rail.setEnabled(true)
     world.step(queue)
     const pos=body.translation(),vel=body.linvel()
     Object.assign(g,{x:pos.x,y:pos.y,vx:vel.x,vy:vel.y})

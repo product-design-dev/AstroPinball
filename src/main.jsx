@@ -4,7 +4,7 @@ import {Canvas,useFrame} from '@react-three/fiber'
 import {createSplashes} from './game/splashes'
 import {createCameraRig} from './game/camera'
 import {NoToneMapping} from 'three'
-import {ready,createGame,extraBallStep} from './game/physics'
+import {ready,createGame,nextExtraBall} from './game/physics'
 import {buildWorld} from './game/world'
 
 const $=s=>document.querySelector(s)
@@ -54,9 +54,8 @@ function showResult(){
   $('#hud').classList.toggle('finished',ending)
   $('#result').hidden=!ending
   if(!ending)return
-  const ball=g.extra?'Extra ball':'Ball '+g.ballNumber
-  $('#round').textContent=over?'FINAL SCORE':ball.toUpperCase()+' COMPLETE'
-  $('#result h2').textContent=over?'Game over':g.banked?'Extra ball':'Ball '+(g.ballNumber+1)+' of 3'
+  $('#result h2').textContent=over?'GAME OVER':g.banked?'EXTRA BALL':'BALL '+(g.ballNumber+1)+' OF 3'
+  $('#round').textContent=over?'FINAL SCORE':'CURRENT SCORE'
   $('#total').textContent=g.score.toLocaleString('en-US')
   $('#replay').hidden=!over
   if(over){
@@ -162,15 +161,16 @@ canvas.onpointerdown=e=>pointer(e,g.phase==='ready'?undefined:Number(e.clientX>i
 let previous=''
 function hud(){
   const label=g.phase==='over'?'Play again':g.paused?'Resume':g.charging?'Release '+Math.round(g.pull*100)+'%':g.phase==='ready'?'Launch':'Pause'
-  const stats=(g.extra?'Extra ball':'Ball '+g.ballNumber+'/3')+'　•　Aliens '+[1,2,4].filter(i=>g.lights&i).length+'/3　•　'+g.mult+'×'
+  const stats=(g.extra?'Extra ball':'Ball '+g.ballNumber+'/3')+' • Aliens '+[1,2,4].filter(i=>g.lights&i).length+'/3 • '+g.mult+'×'
   const id=[stats,label,g.score,g.phase,g.banked].join("|")
   if(previous!==id){
     showResult()
-    $('#bonus').hidden=!g.banked&&g.phase!=='ready'
-    $('#bonus').textContent=g.banked?'Extra balls banked · '+g.banked:'Extra ball at '+((Math.floor(g.score/extraBallStep)+1)*extraBallStep).toLocaleString('en-US')
+    const next=nextExtraBall(g.score)
+    $('#bonus').hidden=!g.banked&&(g.phase!=='ready'||!next)
+    $('#bonus').textContent=g.banked?'Extra balls banked · '+g.banked:next?'Extra ball at '+next.toLocaleString('en-US'):''
     $('strong').textContent=String(g.score).padStart(7,'0')
     $('#stats').textContent=stats
-    $('footer p').textContent=g.phase==='over'?'Game over':g.paused?'Paused':g.charging?'Release to shoot':g.lights===7?'Shoot the pink tube!':'Light all three aliens'
+    $('footer p').textContent=g.phase==='over'?'Game over':g.paused?'Paused':g.charging?'Release to shoot':g.lights===7?'Shoot the pink tube!':''
     pauseButton.hidden=g.phase==='over'
     pauseButton.setAttribute('aria-label',g.paused?'Resume':'Pause')
     pauseButton.title=(g.paused?'Resume':'Pause')+' (P)'
@@ -225,7 +225,9 @@ function Stage(){
   </>
 }
 const root=createRoot(canvas)
-ready.then(()=>root.render(<Canvas dpr={[1,1.5]} gl={{antialias:true,toneMapping:NoToneMapping}}
+// The playfield lettering is painted once when the world is built.
+const lettering=document.fonts.load('800 16px Orbitron').catch(()=>[])
+Promise.all([ready,lettering]).then(()=>root.render(<Canvas dpr={[1,1.5]} gl={{antialias:true,toneMapping:NoToneMapping}}
   camera={{position:[5,4.7,19.7],fov:43,near:.1,far:100}}
   fallback={<p>WebGL 2 is required. Enable hardware acceleration to play.</p>}>
   <Stage/>

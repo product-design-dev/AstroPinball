@@ -46,7 +46,7 @@ export function createSplashes(canvas){
       const dy=vertical*rise
       const dx=side*18
       const size=points>=5000?25:19
-      ctx.font='800 '+size+'px system-ui'
+      ctx.font='700 '+size+'px Orbitron,system-ui'
       ctx.textAlign='center'
       ctx.textBaseline='middle'
       const label='+'+points.toLocaleString('en-US')

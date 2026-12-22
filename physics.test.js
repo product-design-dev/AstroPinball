@@ -199,3 +199,50 @@ test('double jackpot earns two bonus launches before the next numbered ball',()=
     }
   }finally{g.dispose()}
 })
+
+test('fast return shots bounce inside the curved back rail and launch exit',()=>{
+  for(const [x,y] of [[.4,.25],[.5,.25],[.58,.25],[.82,.415],[.06,.61]]){
+    const g=createGame()
+    try{
+      Object.assign(g,{phase:'live',x,y,vx:0,vy:-3.4})
+      let bounced=false
+      for(let i=0;i<30;i++){
+        g.advance(1/240)
+        if(g.y<.5)assert.ok(Math.hypot(g.x-.5,g.y-.5)<.36,`escaped at ${g.x}, ${g.y}`)
+        if(g.vy>0){bounced=true;break}
+      }
+      assert.ok(bounced,`no return from ${x}`)
+    }finally{g.dispose()}
+  }
+})
+
+test('launch exit closes after a normal serve',()=>{
+  const g=createGame()
+  try{
+    g.launch()
+    g.advance(.1)
+    for(let i=0;i<240&&g.phase==='launch';i++)g.advance(1/240)
+    assert.equal(g.phase,'live')
+    g.advance(.08)
+    Object.assign(g,{x:.056,y:.59,vx:0,vy:-3.4})
+    g.advance(.04)
+    assert.ok(g.y>.52&&g.vy>0)
+  }finally{g.dispose()}
+})
+
+test('bonus launches cannot replenish the two awards or prevent game over',()=>{
+  const g=createGame()
+  try{
+    for(const [ball,extra] of [[1,false],[1,true],[1,true],[2,false],[3,false]]){
+      assert.equal(g.ballNumber,ball)
+      assert.equal(g.extra,extra)
+      Object.assign(g,{phase:'live',lights:7,mult:2,x:.704,y:.84,vx:0,vy:-1})
+      g.advance(.04)
+      Object.assign(g,{phase:'live',x:.444,y:1.8,vx:0,vy:0})
+      for(let i=0;i<20;i++)g.advance(.1)
+    }
+    assert.equal(g.score,50000)
+    assert.equal(g.banked,0)
+    assert.equal(g.phase,'over')
+  }finally{g.dispose()}
+})
