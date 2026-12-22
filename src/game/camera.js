@@ -9,7 +9,7 @@ export function createCameraRig(){
   return function frame(camera,aspect,g,dt){
     if(!g.paused)age+=dt
     const portrait=1-smoothstep(aspect,.62,1.28)
-    const idle=g.phase==='ready'||g.phase==='over'
+    const idle=['ready','between','over'].includes(g.phase)
     const lane=g.phase==='launch'
     // Once the ball disappears inside the Moon, pan toward the return chute.
     const hidden=g.phase==='tube'&&g.transit>=.8

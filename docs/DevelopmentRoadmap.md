@@ -40,3 +40,5 @@ Append dated notes with changes, verification, unresolved issues and next action
 - Camera and art pass. Added a close flipper view, plunger framing, higher ball tracking and anticipation on the descent and Moon return. Added printed deck graphics, layered slingshots, new guide rails, launch lights and an animated pilot. Camera tests project the ball and flipper area during a default launch at four aspect ratios. All 11 tests and production build pass. Chrome checks include launch, pause, touch and scoring. Further testing needed for physical phone performance and comfort during sustained high-speed play.
 
 - Reshaped both flippers with tangent sides, narrower tips and flat beveled tops. Kept pivot caps and matched collision taper. Checked raised and resting views in Chrome. All 13 tests and production build passed.
+
+- Added the title screen and corner HUD, extra balls every 5,000 points, animated 1.8-second drain transitions and local personal bests. Verified three drains and replay in Chrome, plus last-ball awards and double jackpots in simulation. The reward interval is a playtest default. Other score milestone animations remain deferred.

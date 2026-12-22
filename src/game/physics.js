@@ -12,8 +12,9 @@ export function flipper(i,a){
   const x=i?.641:.247
   return [[x,1.54],[x+(i?-1:1)*bat.length*Math.cos(a),1.54+bat.length*Math.sin(a)]]
 }
+export const extraBallStep=5000
 export function createGame(sound=()=>{}){
-  const g={score:0,lives:3,keys:[false,false],angles:[.42,.42],paused:false}
+  const g={score:0,lives:3,ballNumber:1,banked:0,extra:false,keys:[false,false],angles:[.42,.42],paused:false}
   const world=new R.World({x:0,y:3.35})
   const dt=1/240
   world.timestep=dt
@@ -39,7 +40,10 @@ export function createGame(sound=()=>{}){
   g.dispose=()=>{queue.free();world.free()}
   g.awards=[]
   function award(points){
+    const earned=Math.floor((g.score+points)/extraBallStep)-Math.floor(g.score/extraBallStep)
     g.score+=points
+    g.lives+=earned
+    g.banked+=earned
     g.awards.push({points,x:g.x,y:g.y,age:0})
   }
   g.sling=[0,0]
@@ -116,6 +120,15 @@ export function createGame(sound=()=>{}){
     }
     g.sling.forEach((v,i)=>g.sling[i]=Math.max(0,v-dt))
     g.flash.forEach((v,i)=>g.flash[i]=Math.max(0,v-dt))
+    if(g.phase==='between'){
+      if(t>=1.8){
+        g.extra=g.banked>0
+        if(g.extra)g.banked--
+        else g.ballNumber++
+        serve()
+      }
+      return
+    }
     if(g.phase==='launch'){
       // Drive the ball with the rubber tip until the rod reaches its stop.
       const contact=.15708*stroke/g.speed
@@ -205,7 +218,15 @@ export function createGame(sound=()=>{}){
       g.entryX=g.x-.704;g.entryY=g.y-.79;g.height=.28
       if(g.lights===7){sound("jackpot");award(5000*g.mult);g.lights=0;g.mult=1}
     }
-    if(g.y>1.76){g.lives--;sound("drain");serve()}
+    if(g.y>1.76){
+      g.lives--
+      sound('drain')
+      g.keys.fill(false)
+      g.awards.length=0
+      serve()
+      g.phase=g.lives?'between':'over'
+      t=0
+    }
   }
   g.advance=seconds=>{
     if(g.paused)return

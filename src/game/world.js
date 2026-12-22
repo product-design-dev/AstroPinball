@@ -628,7 +628,7 @@ export function buildWorld(){
     wire.morphTargetInfluences[0]=g.pull
     gauge.forEach((tick,i)=>tick.material=mat(g.pull*10>i?(i>7?pink:ice):blue,true))
     ball.position.set(g.x*10,g.phase==='tube'?g.height:.28,g.y*10)
-    ball.visible=g.phase!=='over'&&(g.phase!=='tube'||g.transit<.8)
+    ball.visible=g.phase!=='between'&&g.phase!=='over'&&(g.phase!=='tube'||g.transit<.8)
     locator.position.set(ball.position.x,.054,ball.position.z)
     locator.visible=ball.visible&&g.phase!=='tube'
     shadow.visible=ball.visible;shadow.position.set(g.x*10,.018,g.y*10)

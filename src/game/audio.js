@@ -1,5 +1,7 @@
+import {createMusic} from './music.js'
 // Generate the mechanical transients and musical cues locally after a gesture.
 export function createSound(){
+  let music,musicMuted=false
   let ctx,master,noise,roll,filter,muted=false
   const last=new Map()
   const spacing={rail:.065,flip:.025,release:.025,sling:.065,bumper:.04,spring:.034}
@@ -8,7 +10,7 @@ export function createSound(){
     if(!ctx){
       ctx=new AudioContext()
       master=ctx.createGain()
-      master.gain.value=muted?0:.58
+      master.gain.value=muted?0:1
       // Leave ordinary hits unchanged and round off unusually loud sums.
       const limiter=ctx.createWaveShaper()
       limiter.curve=Float32Array.from({length:4097},(_,i)=>{
@@ -16,7 +18,12 @@ export function createSound(){
         if(Math.abs(x)<=.55)return x
         return Math.sign(x)*(.55+.36*Math.tanh((Math.abs(x)-.55)/.36))
       })
-      master.connect(limiter).connect(ctx.destination)
+      const mix=ctx.createGain()
+      mix.gain.value=.58
+      mix.connect(limiter).connect(ctx.destination)
+      master.connect(mix)
+      music=createMusic(ctx,mix)
+      music.mute(musicMuted)
       noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
       const samples=noise.getChannelData(0)
       for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
@@ -55,7 +62,9 @@ export function createSound(){
     source.stop(start+length)
   }
   function play(kind,n=1){
-    if(!ctx||muted)return
+    if(!ctx)return
+    if(kind==='jackpot')return music.jackpot()
+    if(muted)return
     // A single render frame can include many physics substeps on the same contact.
     if(spacing[kind]){
       const key=kind==='bumper'?'bumper'+n:kind
@@ -94,19 +103,25 @@ export function createSound(){
         note(1750,570,.045,.12,0,'noise')
         break
       case 'tube':note(205,1460,.66,.19);note(350,3700,.64,.2,0,'noise');break
-      case 'jackpot':case 'drain':
-        ;(kind==='drain'?[392,294,196]:[523,659,784,1047,1319,1568]).forEach((f,i)=>note(f,f,.39,.17,i*.09,'triangle'))
+      case 'drain':
+        ;[392,294,196].forEach((f,i)=>note(f,f,.39,.17,i*.09,'triangle'))
         break
     }
   }
   return {unlock,play,
     mute(){
       muted=!muted
-      if(master)master.gain.setTargetAtTime(muted?0:.58,ctx.currentTime,.012)
+      if(master)master.gain.setTargetAtTime(muted?0:1,ctx.currentTime,.012)
       return muted
+    },
+    muteMusic(){
+      musicMuted=!musicMuted
+      music?.mute(musicMuted)
+      return musicMuted
     },
     update(g){
       if(!ctx)return
+      music.update(g)
       const speed=g.paused?0:g.phase==='live'?Math.hypot(g.vx,g.vy):g.phase==='launch'?g.speed:0
       roll.gain.setTargetAtTime(Math.min(speed*.021,.08),ctx.currentTime,.04)
       filter.frequency.setTargetAtTime(95+speed*72,ctx.currentTime,.06)

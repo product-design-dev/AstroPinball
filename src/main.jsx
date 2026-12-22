@@ -4,13 +4,13 @@ import {Canvas,useFrame} from '@react-three/fiber'
 import {createSplashes} from './game/splashes'
 import {createCameraRig} from './game/camera'
 import {NoToneMapping} from 'three'
-import {ready,createGame} from './game/physics'
+import {ready,createGame,extraBallStep} from './game/physics'
 import {buildWorld} from './game/world'
 
 const $=s=>document.querySelector(s)
 const canvas=$('#game')
 import {createSound} from './game/audio'
-let g,audio
+let g,audio,previewing=false
 function restart(){
   g?.dispose()
   g=createGame(audio.play)
@@ -18,10 +18,63 @@ function restart(){
 function init(){
 const buttons=[...document.querySelectorAll('footer button')]
 const mute=$('#mute')
+const music=$('#music')
+const preview=$('#preview')
+previewing=false
+preview.disabled=false
+preview.onclick=()=>{
+  audio.unlock()
+  previewing=!previewing
+  preview.textContent=previewing?'♫ Stop preview':'♫ Preview music'
+}
+function toggleMusic(){
+  audio.unlock()
+  const muted=audio.muteMusic()
+  music.setAttribute('aria-label',muted?'Unmute music':'Mute music')
+  music.setAttribute('aria-pressed',String(muted))
+}
+music.onclick=toggleMusic
+const pauseButton=$('#pause')
+const start=$('#start')
+start.disabled=false
+start.textContent='Play'
+function begin(){
+  audio.unlock()
+  $('#intro').hidden=true
+  $('#hud').hidden=false
+  start.blur()
+}
+start.onclick=begin
+$('#replay').onclick=restart
+let best=0
+try{best=Number(localStorage.getItem('astro-pinball-best'))||0}catch{}
+function showResult(){
+  const over=g.phase==='over'
+  const ending=over||g.phase==='between'
+  $('#hud').classList.toggle('finished',ending)
+  $('#result').hidden=!ending
+  if(!ending)return
+  const ball=g.extra?'Extra ball':'Ball '+g.ballNumber
+  $('#round').textContent=over?'FINAL SCORE':ball.toUpperCase()+' COMPLETE'
+  $('#result h2').textContent=over?'Game over':g.banked?'Extra ball':'Ball '+(g.ballNumber+1)+' of 3'
+  $('#total').textContent=g.score.toLocaleString('en-US')
+  $('#replay').hidden=!over
+  if(over){
+    const record=g.score>best
+    if(record){
+      best=g.score
+      try{localStorage.setItem('astro-pinball-best',String(best))}catch{}
+    }
+    $('#best').textContent=(record?'New personal best!':'Personal best · '+best.toLocaleString('en-US'))
+  }else{
+    $('#best').textContent=g.banked?'Bonus launch earned':'Get ready to launch'
+  }
+}
+pauseButton.onclick=pause
 function toggleMute(){
   audio.unlock()
   const muted=audio.mute()
-  mute.textContent=muted?'Sound off':'Sound on'
+  mute.setAttribute('aria-label',muted?'Unmute effects':'Mute effects')
   mute.setAttribute('aria-pressed',String(muted))
 }
 mute.onclick=toggleMute
@@ -64,7 +117,25 @@ function pointer(e,flip){
 buttons.forEach((b,i)=>b.onpointerdown=e=>pointer(e,i%2===0?undefined:i===1?0:1))
 function key(e){
   const down=e.type==='keydown'
+  if(e.target===preview&&['Enter','Space'].includes(e.code))return
+  if(!$('#intro').hidden){
+    if(!down||e.repeat||!['Space','Enter'].includes(e.code))return
+    e.preventDefault()
+    begin()
+    if(e.code==='Enter')return
+  }
   if(down&&!e.repeat)audio.unlock()
+  if(down&&!e.repeat&&e.code==='KeyN')toggleMusic()
+  if(g.phase==='between'||g.phase==='over'){
+    if(down&&!e.repeat){
+      if(e.code==='KeyM')toggleMute()
+      if(e.code==='KeyR'||(g.phase==='over'&&['Space','Enter'].includes(e.code))){
+        e.preventDefault()
+        restart()
+      }
+    }
+    return
+  }
   const i=['ArrowLeft','ArrowRight','KeyA','KeyD'].indexOf(e.code)
   if(i>=0)g.keys[i%2]=down
   if(e.code==='Space'){
@@ -85,19 +156,27 @@ window.onblur=()=>{
   g.cancel()
   g.keys.fill(false)
   if(['live','launch','tube'].includes(g.phase))g.paused=true
-  audio.update(g)
+  audio.update({phase:'silent'})
 }
 canvas.onpointerdown=e=>pointer(e,g.phase==='ready'?undefined:Number(e.clientX>innerWidth/2))
 let previous=''
 function hud(){
   const label=g.phase==='over'?'Play again':g.paused?'Resume':g.charging?'Release '+Math.round(g.pull*100)+'%':g.phase==='ready'?'Launch':'Pause'
-  const stats='Balls '+g.lives+'　•　Aliens '+[1,2,4].filter(i=>g.lights&i).length+'/3　•　'+g.mult+'×'
-  const id=stats+label+g.score
+  const stats=(g.extra?'Extra ball':'Ball '+g.ballNumber+'/3')+'　•　Aliens '+[1,2,4].filter(i=>g.lights&i).length+'/3　•　'+g.mult+'×'
+  const id=[stats,label,g.score,g.phase,g.banked].join("|")
   if(previous!==id){
+    showResult()
+    $('#bonus').hidden=!g.banked&&g.phase!=='ready'
+    $('#bonus').textContent=g.banked?'Extra balls banked · '+g.banked:'Extra ball at '+((Math.floor(g.score/extraBallStep)+1)*extraBallStep).toLocaleString('en-US')
     $('strong').textContent=String(g.score).padStart(7,'0')
     $('#stats').textContent=stats
     $('footer p').textContent=g.phase==='over'?'Game over':g.paused?'Paused':g.charging?'Release to shoot':g.lights===7?'Shoot the pink tube!':'Light all three aliens'
+    pauseButton.hidden=g.phase==='over'
+    pauseButton.setAttribute('aria-label',g.paused?'Resume':'Pause')
+    pauseButton.title=(g.paused?'Resume':'Pause')+' (P)'
     buttons[0].textContent=buttons[2].textContent=label
+    buttons[0].hidden=g.paused||label==='Pause'
+    buttons[2].style.visibility=g.paused||label==='Pause'?'hidden':'visible'
     previous=id
   }
 }
@@ -118,7 +197,7 @@ function Stage(){
     return ()=>{
       window.onkeydown=window.onkeyup=window.onblur=canvas.onpointerdown=null
       document.querySelectorAll('footer button').forEach(b=>{b.onclick=b.onpointerdown=b.onlostpointercapture=null})
-      $('#mute').onclick=null
+      $('#music').onclick=$('#preview').onclick=$('#replay').onclick=$('#start').onclick=$('#pause').onclick=$('#mute').onclick=null
       audio.dispose()
       world.dispose()
       g.dispose()
@@ -129,9 +208,9 @@ function Stage(){
     if(!g)return
     const dt=Math.min(delta,.1)
     g.advance(dt)
-    audio.update(g)
+    audio.update(document.hidden?{phase:'silent'}:$('#intro').hidden?g:{phase:previewing?'intro':'silent'})
     if(!g.paused)time.current+=dt
-    frame(camera,size.width/size.height,g,dt)
+    frame(camera,size.width/size.height,g,$("#intro").hidden?dt:0)
     world.update(g,time.current)
     splashes(camera,size,g)
     hud.current()

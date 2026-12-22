@@ -11,32 +11,95 @@
 body{margin:0;color:white;font:700 14px system-ui;background:#152c81;overflow:hidden}
 #game{height:100dvh}
 main{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 5px #100848}
-header,footer{display:flex;align-items:center;justify-content:space-between;padding:18px 3vw;background:linear-gradient(#081450aa,transparent)}
-header{align-items:flex-start}
-h1{font:1000 italic clamp(18px,2.6vw,40px)/.94 system-ui;letter-spacing:-.06em;margin:0;text-transform:uppercase;text-shadow:0 3px #8134c8,0 6px #271357}
-em{color:#ffa0dc}
-small{font-size:10px;letter-spacing:.14em;color:#aefaff}
-section{text-align:center;position:absolute;left:50%;transform:translateX(-50%);top:0;background:#0d1148ee;padding:7px 28px 11px;border-radius:0 0 24px 24px;border-bottom:3px solid #51efff}
-strong{font:900 26px monospace;letter-spacing:.1em}
-#stats{font-size:12px;white-space:nowrap}
-footer{position:absolute;bottom:0;width:100%;background:linear-gradient(transparent,#090e49bb)}
+[hidden]{display:none!important}
 button{pointer-events:auto;color:#151046;background:linear-gradient(white,#84edff);border:0;border-radius:30px;font:bold 16px system-ui;box-shadow:0 4px #4580cf;padding:12px 22px;cursor:pointer}
-button:active{transform:translateY(3px)}
-nav{display:none}
-p{margin:0;font-weight:850}
+button:active{transform:translateY(2px)}
+button:focus-visible{outline:3px solid #ffe163;outline-offset:4px}
+#intro{position:fixed;inset:0;display:grid;align-content:center;justify-items:start;padding:6vw;background:linear-gradient(90deg,#090942e8,transparent 65%),url('/docs/references/ConceptArt.png') center/cover;pointer-events:auto}
+h1{font:1000 italic clamp(48px, min(9vw,16vh),155px)/.84 system-ui;letter-spacing:-.07em;margin:0 0 .3em;text-transform:uppercase;text-shadow:0 .045em #8134c8,0 .09em #271357}
+em{color:#ff93d9;display:block}
+small{font-size:clamp(11px,1.3vw,20px);letter-spacing:.19em;color:#abfaff}
+#start{margin:clamp(20px,5vh,56px) 0 16px;padding:14px 38px;font-size:19px}
+#intro p{font-size:13px;line-height:1.8;margin:0}
+header,footer{position:absolute;left:clamp(10px,2vw,28px)}
+header{top:14px;background:#0d1148eb;padding:9px 16px 11px;border-radius:6px}
+strong,#total{font-family:"Helvetica Neue",Arial,sans-serif;font-weight:500;font-variant-numeric:lining-nums tabular-nums;letter-spacing:normal;text-shadow:none}
+strong{font-size:26px}
+#stats{font-size:12px;white-space:nowrap;color:#c5faff}
+aside{position:absolute;right:16px;top:14px;display:flex;gap:8px}
+aside button{display:grid;place-items:center;background:#101347d9;color:white;box-shadow:none;width:44px;height:44px;padding:0}
+svg{width:22px;height:22px;fill:currentColor}
+#mute[aria-pressed=false] .off,#mute[aria-pressed=true] .on,#pause[aria-label=Pause] .resume,#pause[aria-label=Resume] .pause{display:none}
+footer{bottom:18px;right:2vw;display:flex;align-items:center;justify-content:space-between}
+footer p{margin:0;font-weight:850;border-radius:20px;padding:9px 15px;background:#101347c9}
+nav,.touch{display:none}
 @media(max-width:760px),(pointer:coarse){
-header>div,footer span,footer>button{display:none}
-header{justify-content:center}
-section{padding:6px 22px}
-footer{flex-direction:column;gap:9px;padding:12px}
-nav{display:flex;gap:12px}
+  .desktop,footer>button{display:none}
+  .touch{display:block}
+  footer{bottom:10px;display:block}
+  footer p{width:fit-content;font-size:12px}
+  nav{display:flex;justify-content:space-between;align-items:center;margin-top:7px}
+  nav button{min-width:64px}
+  nav button:nth-child(2){min-width:134px}
+  header{padding:7px 11px 9px;top:10px}
+  strong{font-size:21px}
+  #stats{font-size:11px}
+  aside{right:10px;top:10px}
 }
-#mute{position:absolute;right:14px;top:65px;padding:7px 11px;background:#130e4abb;color:white;font-size:12px;box-shadow:none}footer button{min-width:120px}nav button{min-width:0;padding:12px 16px}nav button:nth-child(2){min-width:138px}</style></head>
+@media(max-aspect-ratio:4/5){
+  #intro{align-content:end;justify-items:center;padding-bottom:8vh;text-align:center;background:linear-gradient(0deg,#070937 23%,#090942bf 41%,transparent 77%),url('/docs/references/ConceptArt.png') 54% top/auto 78% no-repeat,#070937}
+  h1{font-size:clamp(60px,16vw,110px)}
+}
+#result{text-shadow:none;position:absolute;inset:0;display:grid;place-content:center;text-align:center;justify-items:center;background:radial-gradient(ellipse,#130f54eb,#09072c99);backdrop-filter:blur(5px);pointer-events:auto;animation:appear .22s ease-out}
+#result h2{margin:12px 0 20px;font:750 clamp(34px,min(10vw,9vh),80px)/1.1 system-ui;letter-spacing:-.035em}
+#result small{font-size:clamp(11px,1.6vw,16px);color:#83f9ff}
+#total{font-size:clamp(30px,6vh,58px);line-height:1.2}
+#best{margin:8px 0 22px;color:#ffb8e7}
+#replay{min-width:165px}
+.orbit{position:relative;width:clamp(52px,11vh,105px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 32% 25%,#fff4ae,#ffae37 45%,#f25937 80%);box-shadow:0 0 48px #ff8f5366;margin-bottom:3vh;transform:rotate(-20deg)}
+.orbit:before{content:"";position:absolute;inset:33% -40%;border-radius:50%;border:5px solid #ff89db;border-top-color:transparent}
+.orbit i{position:absolute;top:40%;left:125%;width:20%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 30% 18%,white 8%,#baaaff 40%,#322567 66%,#ff82cf 85%);box-shadow:0 0 9px white;animation:orbit 1.6s linear infinite}
+@keyframes orbit{0%,100%{transform:translate(0,0)}25%{transform:translate(-425%,90%)}50%{transform:translate(-850%,0)}75%{transform:translate(-425%,-90%);opacity:0}}
+@keyframes appear{from{opacity:0}}
+#bonus{font-size:12px;color:#ffda80;margin-top:3px}
+#hud.finished header,#hud.finished footer,#hud.finished #pause{display:none}
+#hud.finished aside{z-index:1}
+@media(prefers-reduced-motion:reduce){#result,.orbit i{animation:none}}
+#preview{position:absolute;top:16px;right:16px;color:white;background:#101347dc;font-size:14px;padding:10px 16px;box-shadow:none}
+#music[aria-pressed=false] .off{display:none}
+#music[aria-pressed=true],#mute[aria-pressed=true]{color:#ffc1df}
+@media(max-width:360px){aside{gap:3px;right:5px}aside button{width:38px;height:38px}#stats{font-size:10px}}
+</style></head>
 <body><div id="game">Loading Astro Pinball…</div>
 <canvas id="splashes" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
-<main><header><div><h1>Astro <em>Pinball</em></h1><br><small>WAKE UP THE MOON</small></div>
-<section><strong>0000000</strong><div id="stats">Loading…</div></section>
-<div> A / D　 Flip　 •　 P　 Pause</div></header>
-<footer><p>Light all three aliens</p><span>Hold Space or drag down　 •　 R　 Restart</span>
-<button disabled>Launch</button><nav><button>◀</button><button disabled>Launch</button><button>▶</button></nav></footer><button id="mute" title="Toggle sound (M)" aria-pressed="false">Sound on</button></main>
+<main>
+<section id="intro">
+<button id="preview" disabled>♫ Preview music</button>
+<h1>Astro <em>Pinball</em></h1>
+<small>WAKE UP THE MOON</small>
+<button id="start" disabled>Loading…</button>
+<p class="desktop">Hold Space to launch · A / D to flip<br>P to pause · R to restart</p>
+<p class="touch">Drag down to launch · Tap either side to flip</p>
+</section>
+<div id="hud" hidden>
+<header aria-label="Scoreboard"><strong>0000000</strong><div id="stats">Loading…</div><div id="bonus" hidden></div></header>
+<aside>
+<button id="music" aria-label="Mute music" title="Toggle music (N)" aria-pressed="false">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l13-3v14a3.7 3.1 0 1 1-2-2.75V7L10 9v9a3.7 3.1 0 1 1-2-2.75Z"/><path class="off" d="M3 3L21 21" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
+<button id="mute" aria-label="Mute effects" title="Toggle effects (M)" aria-pressed="false">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h4l6-5v16l-6-5H2z"/><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="on" d="M15 9q3 3 0 6M18 6q6 6 0 12"/><path class="off" d="m16 9 6 6m0-6-6 6"/></g></svg></button>
+<button id="pause" aria-label="Pause" title="Pause (P)">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M5 4h5v16H5zm9 0h5v16h-5z"/><path class="resume" d="M6 3v18l15-9z"/></svg></button>
+</aside>
+<footer><p>Light all three aliens</p>
+<button disabled>Launch</button><nav><button aria-label="Left flipper">◀</button><button disabled>Launch</button><button aria-label="Right flipper">▶</button></nav></footer>
+<section id="result" hidden aria-live="polite">
+<div class="orbit" aria-hidden="true"><i></i></div>
+<small id="round"></small>
+<h2></h2>
+<div id="total"></div>
+<div id="best"></div>
+<button id="replay">Play again</button>
+</section>
+</div></main>
 <script type="module" src="/src/main.jsx"></script></body></html>

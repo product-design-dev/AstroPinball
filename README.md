@@ -13,3 +13,13 @@ Hold Space or the Launch button to compress the spring and release to shoot. Dra
 ## Verification
 
 Run `npm test` for gameplay checks, `npm run build` for a static build in dist and `npm run preview` to serve it. With Chrome installed and Vite running on port 5173, run `node check.mjs` to exercise keyboard and touch controls. Override GAME_URL to use a different local port. Screenshots are saved to game-check.png, plunger-check.png and mobile-check.png.
+
+## Balls and replay
+
+Start with three numbered balls. Each 5,000 points earns an extra ball, including multiple awards on one shot. Banked balls play before the next numbered ball. A drain resets the mission and multiplier, keeps the score and shows a short transition. Play Again or Space starts a new game after the final drain. Personal bests are saved in browser storage when available.
+
+## Soundtrack
+
+Choose **Preview music** on the title screen to hear the melody. Play starts the full 120 BPM arrangement. Press **N** to mute music and **M** to mute effects, or use the note and speaker icons. The browser synthesizes three synchronized 32-second loops after a user gesture. The final layer comes in when all three aliens are lit.
+
+With the Vite server running, `node audio-check.mjs` checks music levels, loop continuity, mute fades and impact peaks in Chrome.
