@@ -1,0 +1,329 @@
+import * as T from 'three'
+import {walls,bumpers} from './physics'
+
+const pink=0xff469d,blue=0x425ada,ice=0x42faff,navy=0x17124e,purple=0x9987ff,gold=0xffaa25,white=0xfffaff
+const pi=Math.PI
+export function buildWorld(){
+  const root=new T.Group(),materials=new Map()
+  const sphere=new T.SphereGeometry(1,24,16)
+  function group(p,x,y,z){
+    const o=new T.Group()
+    p.add(o);o.position.set(x,y,z);return o
+  }
+  function mat(color,lit=false){
+    const key=color+':'+lit
+    if(!materials.has(key))materials.set(key,lit?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color,roughness:.34}))
+    return materials.get(key)
+  }
+  function mesh(p,geo,m,x,y,z){
+    const o=new T.Mesh(geo,m)
+    o.position.set(x,y,z);p.add(o);return o
+  }
+  function orb(p,x,y,z,r,col,h=r,w=r,lit=false){
+    const o=mesh(p,sphere,mat(col,lit),x,y,z)
+    o.scale.set(r,h,w);return o
+  }
+  function drum(p,x,y,z,r,h,col,lit=false){
+    return mesh(p,new T.CylinderGeometry(r,r,h,40),mat(col,lit),x,y,z)
+  }
+  function ring(p,x,y,z,r,t,col,lit=true){
+    const o=mesh(p,new T.TorusGeometry(r,t,8,60),mat(col,lit),x,y,z)
+    o.rotation.x=pi/2;return o
+  }
+  function pipe(p,pts,r,col,lit=false){
+    const path=new T.CatmullRomCurve3(pts.map(v=>new T.Vector3(...v)))
+    return mesh(p,new T.TubeGeometry(path,Math.max(10,pts.length*2),r,10),mat(col,lit),0,0,0)
+  }
+  function slab(points,h,col,base=0){
+    const shape=new T.Shape(points.map(([x,z])=>new T.Vector2(x,-z)))
+    const geom=new T.ExtrudeGeometry(shape,{depth:h,bevelThickness:.045,bevelSize:.04,bevelSegments:3})
+    geom.rotateX(-pi/2)
+    return mesh(root,geom,mat(col),0,base,0)
+  }
+  // A radial alpha texture gives the small models soft contact shadows.
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=96
+  const c=canvas.getContext('2d'),grad=c.createRadialGradient(48,48,0,48,48,48)
+  grad.addColorStop(0,'#090334ee');grad.addColorStop(.63,'#08043f9a');grad.addColorStop(1,'#09033400')
+  c.fillStyle=grad;c.fillRect(0,0,96,96)
+  const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,depthWrite:false})
+  function shade(x,z,r){
+    const o=mesh(root,new T.PlaneGeometry(r*2,r*2),shadowMat,x,.016,z)
+    o.rotation.x=-pi/2;return o
+  }
+  const arch=r=>Array.from({length:51},(_,i)=>[5+r*Math.cos(i*pi/50),5-r*Math.sin(i*pi/50)])
+  const outline=[[10,17.2],...arch(5),[0,17.2]]
+  const deck=slab(outline,.8,0x153d99,-.85)
+  const surface=document.createElement('canvas')
+  surface.width=1024;surface.height=1792
+  const paint=surface.getContext('2d')
+  const base=paint.createLinearGradient(0,0,0,1792)
+  base.addColorStop(0,'#080844');base.addColorStop(.38,'#0652ae');base.addColorStop(.75,'#10358b');base.addColorStop(1,'#090938')
+  paint.fillStyle=base;paint.fillRect(0,0,1024,1792)
+  paint.scale(102.4,102.4)
+  function pool(x,z,r,color){
+    const grad=paint.createRadialGradient(x,z,0,x,z,r)
+    grad.addColorStop(0,color);grad.addColorStop(1,'transparent')
+    paint.fillStyle=grad;paint.fillRect(x-r,z-r,2*r,2*r)
+  }
+  for(let i=1;i<380;i++){
+    paint.fillStyle=i%4?'#dfeaff77':'#aaffffbb'
+    paint.beginPath();paint.arc((i*3.82)%10,(i*i*.374)%17.2,.004+.009*(i%3),0,2*pi);paint.fill()
+  }
+  for(const x of [.015,8.88,10]){
+    paint.shadowBlur=28;paint.shadowColor='#1ccaff'
+    paint.fillStyle='#2198ef';paint.fillRect(x-.05,5,.1,12.2)
+    paint.shadowBlur=0
+    for(let i=0;i<28;i++){
+      paint.fillStyle='#9bfaff88';paint.fillRect(x+.24,.4*i+5.2,.04,.18)
+    }
+  }
+  for(const [u,v] of bumpers){
+    const x=u*10,z=v*10
+    pool(x,z,1.48,'#00faff')
+    paint.strokeStyle='#7bffff';paint.lineWidth=.05
+    for(let i=0;i<40;i++){
+      paint.beginPath();paint.arc(x,z,.748,i*pi/20,(i+.69)*pi/20);paint.stroke()
+    }
+  }
+  pool(7.04,7.9,1.2,'#ff17bb')
+  pool(4.44,12.36,2.3,'#008cfa')
+  for(const x of [2.47,6.41])pool(x,15.4,1.7,'#f830b7')
+  const deckMap=new T.CanvasTexture(surface)
+  deckMap.colorSpace=T.SRGBColorSpace
+  const {position,uv}=deck.geometry.attributes
+  for(let i=0;i<position.count;i++)uv.setXY(i,position.getX(i)/10,1-position.getZ(i)/17.5)
+  deck.material=new T.MeshStandardMaterial({map:deckMap,roughness:.58})
+  for(const x of [0,8.88]){
+    const side=x? -1:1
+    for(const [u,z] of [[.14,11.5],[.14,13.25],[.275,14.1]]){
+      shade(x+side*u*10,z,.57)
+    }
+  }
+  for(const pts of [outline,[[8.88,17.2],...arch(3.88)]]){
+    for(const [h,r,color,lit] of [[.04,.17,blue,false],[.2,.116,0xb69dff,false],[.305,.038,ice,true]]){
+      pipe(root,pts.map(([x,z])=>[x,h,z]),r,color,lit)
+    }
+  }
+  for(const [i,pts] of walls.entries()){
+    const p=pts.map(([x,z])=>[x*10,z*10])
+    if(i>=2){
+      slab(p,.35,pink)
+      for(const [x,z] of p.slice(1))drum(root,x,.43,z,.076,.1,white)
+    }
+    for(let j=1;j<p.length;j++){
+      const seg=p.slice(j-1,j+1)
+      pipe(root,seg.map(([x,z])=>[x,.15,z]),.114,i<2?blue:navy)
+      pipe(root,seg.map(([x,z])=>[x,.27,z]),.039,i<2?white:ice,true)
+    }
+  }
+  for(const r of [1.32,1.41,1.7])ring(root,4.44,.003,12.36,r,.014,0x368ade)
+  for(let i=0;i<36;i++){
+    const a=i*pi/18
+    drum(root,4.44+1.55*Math.cos(a),.005,12.36,.043,.01,i%3?0x449ded:ice,true)
+  }
+  drum(root,4.44,.002,12.36,1.26,.01,0x232365)
+  const logo=group(root,4.44,.04,12.36)
+  orb(logo,0,0,0,.56,gold,.04)
+  ring(logo,0,.04,0,.92,.062,pink).scale.y=.32
+  logo.rotation.y=.38
+  const lights=[]
+  for(let i=0;i<3;i++){
+    const z=9.3+i*.51
+    lights.push(pipe(root,[[3.96,.025,z+.23],[4.44,.025,z],[4.92,.025,z+.23]],.052,ice,true))
+  }
+  const paddles=[0,1].map(i=>{
+    const o=group(root,i?6.41:2.47,.22,15.4)
+    const end=i?-1.39:1.39
+    for(const [h,r,color] of [[0,.233,pink],[.095,.184,white]]){
+      pipe(o,[[0,h,0],[end,h,0]],r,color)
+      for(const x of [0,end])orb(o,x,h,0,r,color)
+    }
+    drum(o,0,.29,0,.105,.036,gold)
+    return o
+  })
+  // The front of the helix follows the striker. Its rear seat stays fixed.
+  const striker=group(root,9.44,.28,14.86)
+  const steel=0xbfd6ff
+  function collar(parent,z,r,length,color){
+    const part=drum(parent,0,0,z,r,length,color)
+    part.rotation.x=pi/2
+  }
+  collar(striker,-.02,.247,.18,navy)
+  collar(striker,.1,.275,.108,steel)
+  collar(striker,.18,.252,.074,pink)
+  collar(striker,1.205,.077,2.22,steel)
+  collar(striker,2.26,.23,.12,navy)
+  collar(striker,2.41,.325,.22,pink)
+  collar(striker,2.54,.272,.06,white)
+  const socket=group(root,9.44,.28,16.81)
+  collar(socket,0,.292,.18,blue)
+  collar(socket,-.112,.256,.052,steel)
+  const coil=group(root,9.44,.28,15.07)
+  const turns=Array.from({length:145},(_,j)=>{
+    const a=j*Math.PI/9
+    return [.184*Math.cos(a),.184*Math.sin(a),1.63*j/144]
+  })
+  pipe(coil,turns,.036,steel)
+  const gauge=Array.from({length:10},(_,i)=>
+    pipe(root,[[9.05,.05,14.55+i*.23],[9.155,.05,14.55+i*.23]],.033,blue))
+  function eye(p,x,y,z,r){
+    orb(p,x,y,z,r,white)
+    orb(p,x,y+.035,z+r*.72,r*.73,0x1769cc)
+    orb(p,x,y+.045,z+r*1.18,r*.51,navy)
+    orb(p,x-r*.22,y+r*.35,z+r*1.61,r*.17,white,r*.17,r*.17,true)
+  }
+  function antenna(p,x,y,col){
+    pipe(p,[[x*.45,y,0],[x,y+.28,0]],.025,col)
+    orb(p,x,y+.28,0,.069,col,.069,.069,true)
+  }
+  const aliens=bumpers.slice(0,3).map(([u,v],i)=>{
+    const x=u*10,z=v*10
+    shade(x,z,1.1)
+    ring(root,x,.025,z,.83,.025,ice)
+    const o=group(root,x,0,z)
+    for(let j=0;j<5;j++)drum(o,0,.08+j*.12,0,.54,.12,j%2?0xff94eb:0x753bbd,j%2===1)
+    const halo=ring(o,0,.59,0,.58,.105,pink,false)
+    drum(o,0,.63,0,.54,.12,pink)
+    const head=group(o,0,1.02,0)
+    head.rotation.x=-.46
+    const col=[0xff88c7,0x9692ff,gold][i]
+    orb(head,0,0,0,.345,col,i===1?.43:.31)
+    for(const d of [-1,1]){
+      orb(head,d*.2,-.25,.08,.11,col,.14,.13)
+      if(i!==2){eye(head,d*.117,.083,.265,.105);antenna(head,d*.205,.23,i?pink:gold)}
+    }
+    if(i===0){
+      pipe(head,[[0,-.07,.21],[0,-.02,.57]],.092,pink)
+      ring(head,0,-.02,.57,.101,.033,0xff90cb,false).rotation.x=0
+      orb(head,0,-.02,.571,.079,navy,.079,.012)
+    }else if(i===1)antenna(head,0,.35,pink)
+    else{
+      eye(head,0,.045,.27,.174)
+      pipe(head,[[0,.27,0],[-.076,.36,0],[.08,.45,0],[0,.56,0]],.023,gold)
+      orb(head,0,.59,0,.084,0xfffcaa,.084,.084,true)
+    }
+    return {head,halo,o}
+  })
+  shade(2.65,3.5,1.15)
+  const planet=group(root,2.65,.82,3.5)
+  orb(planet,0,0,0,.72,gold)
+  const belt=ring(planet,0,0,0,1.04,.066,pink)
+  belt.rotation.y=.37
+  for(const d of [-1,1])eye(planet,d*.19,.29,.58,.122)
+  pipe(planet,[[-.17,.09,.696],[0,.025,.72],[.17,.09,.696]],.019,navy)
+  const moon=group(root,6.52,1.18,2.9)
+  moon.rotation.x=-.47
+  orb(moon,0,0,0,1.24,0xb3a5ff)
+  for(const [x,y,r] of [[-.78,.59,.16],[.55,.89,.12],[.93,-.24,.22],[-.85,-.44,.12]]){
+    const z=Math.sqrt(1.53-x*x-y*y)
+    orb(moon,x,y,z,r,0x8972d4,r,.075)
+  }
+  const eyes=[-1,1].map(d=>{
+    const o=group(moon,d*.379,.345,1.091)
+    eye(o,0,0,0,.24);return o
+  })
+  orb(moon,0,-.31,1.154,.54,0x080322,.49,.13)
+  const tube=[]
+  for(let i=0;i<=40;i++){
+    const f=i/40
+    tube.push([7.04+1.04*Math.sin(f*pi)-.52*f,.29+1.2*f,7.9-5*f])
+  }
+  const glass=pipe(root,tube,.435,white)
+  glass.material=new T.MeshPhongMaterial({color:0xb1edff,transparent:true,opacity:.22,shininess:85,depthWrite:false})
+  const strips=[-1,1].map(d=>pipe(root,tube.map(([x,y,z])=>[x+d*.39,y+.135,z]),.035,pink,true))
+  pipe(root,tube.map(([x,y,z])=>[x-.23,y+.36,z]),.014,white,true)
+  ring(root,7.04,.035,7.9,.57,.04,pink)
+  // Lunar banks flank the live lanes.
+  for(let i=0;i<26;i++){
+    const side=i%2?1:-1,z=Math.floor(i/2)*2.2-8
+    const x=5+side*(8.35+Math.sin(i*7)*1.22)
+    const h=2.4+Math.sin(i*2)*.84
+    orb(root,x,-2.1,z,3.1,i%3?0x7877df:0x9191ef,h,3.7)
+    if(i%3===0){
+      ring(root,x,h-2.15,z,.59,.096,0x9e9bf3,false)
+      orb(root,x,h-2.07,z,.56,0x5954be,.06)
+    }else if(i%3===1){
+      for(const d of [-1,0,1]){
+        const y=h-1.29-.31*Math.abs(d)
+        pipe(root,[[x,h-2.4,z],[x+d*.33,y,z]],.036,0xf7adff)
+        orb(root,x+d*.33,y,z,.091,0xffdeff,.091,.091,true)
+      }
+    }
+  }
+  for(let i=0;i<12;i++)orb(root,-11+i*3,-2,-6-i%3,4,0x626bd5,4+i%3,4)
+  for(const [x,z] of [[-2,2],[12,4],[-5,11],[13,12],[1,-3],[10,-3]]){
+    const top=2.5
+    pipe(root,[[x,-1,z],[x+.26,1,z],[x,top,z]],.151,0xff8752)
+    for(let j=0;j<8;j++){
+      const a=j*pi/4
+      const leaf=group(root,x,top,z);leaf.rotation.y=a
+      orb(leaf,.61,0,0,.79,pink,.165,.244).rotation.z=-.37
+    }
+  }
+  const chute=[[-7,0,7],[-4,1,3],[-3,3,-2],[0,3.6,-4],[6,2.8,-5],[12,1,-1],[14,0,6]]
+  for(const [h,r,col] of [[0,.69,0x2776ff],[.18,.56,0x38c8ff]])pipe(root,chute.map(([x,y,z])=>[x,y+h,z]),r,col)
+  orb(root,-1.82,-.85,8.8,1.72,0x8c84ef,2.02,1.85)
+  const traveler=group(root,-1.82,1.16,8.8)
+  traveler.rotation.y=.31
+  for(const d of [-1,1]){
+    for(let j=0;j<8;j++)drum(traveler,d*.29,j*.19,0,.126,.193,j%2?gold:pink)
+    for(let j=-1;j<=1;j++)orb(traveler,d*.29+.118*j,0,.13,.1,gold,.105,.32).rotation.y=j*.41
+    const h=d<0?3.94:3.44
+    pipe(traveler,[[0,2.23,0],[d*.24,2.78,0],[d*.48,h,0]],.139,purple)
+    orb(traveler,d*.48,h,0,.31,purple);eye(traveler,d*.48,h,.18,.225)
+  }
+  orb(traveler,0,1.89,-.43,.75,gold,.69,.56)
+  orb(traveler,0,1.92,0,.57,purple,.76,.52)
+  for(const d of [-1,1])pipe(traveler,[[d*.47,2.1,0],[d*.67,1.8,.2],[d*.41,2.04,.44]],.112,purple)
+  const ball=orb(root,0,0,0,.274,white)
+  // Studio reflection bands keep the chrome readable from above.
+  const env=document.createElement('canvas');env.width=256;env.height=128
+  const ctx=env.getContext('2d'),bands=ctx.createLinearGradient(0,0,0,128)
+  ;['#12163b','#7195ff','#fff','#684abd','#ff9de8','#14164d','#fefeff','#719aff','#fff'].forEach((col,i)=>bands.addColorStop(i/8,col))
+  ctx.fillStyle=bands;ctx.fillRect(0,0,256,128)
+  const reflection=new T.CanvasTexture(env)
+  reflection.mapping=T.EquirectangularReflectionMapping
+  reflection.colorSpace=T.SRGBColorSpace
+  ball.material=new T.MeshStandardMaterial({metalness:.92,roughness:.09,envMap:reflection,envMapIntensity:1.6})
+  const shadow=shade(0,0,.445)
+  const locator=ring(root,0,0,0,.338,.021,white)
+  const floor=mesh(root,new T.PlaneGeometry(100,100),mat(0x29276f),0,-4.5,0)
+  floor.rotation.x=-pi/2
+  const stars=new T.BufferGeometry()
+  stars.setAttribute('position',new T.Float32BufferAttribute(Array.from({length:950},(_,i)=>[Math.sin(i*541)*32,Math.sin(i*293)*16,-12-Math.abs(Math.sin(i))*16]).flat(),3))
+  root.add(new T.Points(stars,new T.PointsMaterial({size:.062,color:0xc6eeff})))
+  function update(g,time){
+    striker.position.z=14.86+g.pull
+    coil.position.z=15.07+g.pull
+    coil.scale.z=(1.63-g.pull)/1.63
+    gauge.forEach((tick,i)=>tick.material=mat(g.pull*10>i?(i>7?pink:ice):blue,true))
+    ball.position.set(g.x*10,.28+(g.phase==='tube'?1.2*g.transit:0),g.y*10)
+    ball.visible=g.phase!=='over'&&(g.phase!=='tube'||g.transit<.8)
+    locator.position.set(ball.position.x,.054,ball.position.z)
+    locator.visible=ball.visible&&g.phase!=='tube'
+    shadow.visible=ball.visible;shadow.position.set(g.x*10,.018,g.y*10)
+    paddles.forEach((o,i)=>o.rotation.y=(i?1:-1)*g.angles[i])
+    aliens.forEach(({o,head,halo},i)=>{
+      const active=g.lights&(1<<i)
+      lights[i].material=mat(active?gold:0x4487cf,true)
+      halo.material=mat(active?ice:pink,true)
+      const hit=Math.sin(g.flash[i]*pi/.24)
+      o.scale.y=1-hit*.21
+      head.position.y=1.02+.045*Math.sin(time*3+i)+hit*(.16+i*.14)
+      head.rotation.y=.21*Math.sin(time*2+i)+hit*(i-1)
+    })
+    eyes.forEach(o=>o.scale.y=g.lights===7?1:.22)
+    strips.forEach(o=>o.material=mat(g.lights===7&&Math.sin(time*10)>0?white:pink,true))
+    planet.rotation.y=.34*Math.sin(time)+.6*g.flash[3]
+    belt.material=mat(g.mult===2?ice:pink,true)
+    traveler.rotation.z=.043*Math.sin(time*2)
+  }
+  function dispose(){
+    const resources=new Set(materials.values())
+    root.traverse(o=>{if(o.geometry)resources.add(o.geometry);if(o.material)resources.add(o.material)})
+    resources.forEach(r=>r.dispose())
+    deckMap.dispose();reflection.dispose();shadowMat.map.dispose()
+  }
+  return {root,update,dispose}
+}

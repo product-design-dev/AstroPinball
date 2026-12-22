@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.DS_Store
+game-check.png
+mobile-check.png
+plunger-check.png

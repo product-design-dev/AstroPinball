@@ -1,0 +1,90 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createGame,ready} from './src/game/physics.js'
+await ready
+
+test('launch lights A across render rates',()=>{
+  for(const fps of [30,60,120]){
+    const g=createGame()
+    g.launch()
+    for(let i=0;i<fps;i++)g.advance(1/fps)
+    assert.equal(g.score,100)
+    assert.equal(g.lights,1)
+  }
+})
+test('timed left flip sends the ball back up the table',()=>{
+  const g=createGame()
+  Object.assign(g,{phase:'live',x:.36,y:1.53,vx:0,vy:1})
+  g.keys[0]=true
+  g.advance(.1)
+  assert.ok(g.vy < -2)
+})
+test('three drains end play',()=>{
+  const g=createGame()
+  for(let i=0;i<3;i++){
+    g.launch()
+    for(let j=0;j<50;j++)g.advance(.1)
+    assert.equal(g.lives,2-i)
+  }
+  assert.equal(g.phase,'over')
+})
+test('lit tube pays once and returns the ball',()=>{
+  const g=createGame()
+  Object.assign(g,{phase:'live',lights:7,mult:2,x:.704,y:.84,vy:-1})
+  for(let i=0;i<10;i++)g.advance(.1)
+  assert.equal(g.score,10000)
+  assert.equal(g.lights,0)
+  assert.equal(g.mult,1)
+  assert.equal(g.phase,'live')
+})
+
+test('simultaneous holds and pause freeze the flippers and the launch',()=>{
+  const g=createGame()
+  g.launch()
+  g.keys.fill(true)
+  g.advance(.1)
+  assert.deepEqual(g.angles,[-.58,-.58])
+  g.paused=true
+  const y=g.y
+  g.keys.fill(false)
+  g.advance(.1)
+  assert.equal(g.y,y)
+  assert.deepEqual(g.angles,[-.58,-.58])
+  g.paused=false
+  g.advance(.1)
+  assert.ok(g.y<y && g.angles[0]>0)
+  g.dispose()
+})
+
+test('full pull compresses, releases and recoils once',()=>{
+  const events=[]
+  const g=createGame(kind=>events.push(kind))
+  g.begin()
+  for(let i=0;i<10;i++)g.advance(.1)
+  assert.equal(g.pull,1)
+  assert.ok(Math.abs(g.y-1.55)<.001)
+  g.release()
+  g.release()
+  g.advance(.1)
+  assert.ok(g.pull<.05 && g.y<1.2)
+  assert.equal(events.filter(e=>e==='launch').length,1)
+  assert.ok(events.includes('spring'))
+  g.dispose()
+})
+test('weak drag rolls back and can be retried without consuming a ball',()=>{
+  const g=createGame()
+  g.begin()
+  g.drag=.11
+  g.advance(.1)
+  g.release()
+  g.advance(.1)
+  assert.ok(g.y<1.45)
+  for(let i=0;i<15;i++)g.advance(.1)
+  assert.equal(g.phase,'ready')
+  assert.equal(g.lives,3)
+  assert.ok(g.begin())
+  g.cancel()
+  g.release()
+  assert.equal(g.phase,'ready')
+  g.dispose()
+})

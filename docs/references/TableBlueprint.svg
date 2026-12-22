@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="1100" viewBox="0 0 1040 1100">
+<rect width="1040" height="1100" fill="#090f29"/>
+<g font-family="DejaVu Sans" fill="#eef5ff">
+<text x="50" y="56" font-size="18" fill="#74e3ff" letter-spacing="4">ASTRO ARCADE    /    TABLE 01</text>
+<text x="48" y="115" font-size="54" font-weight="bold">Astro Pinball</text>
+<text x="642" y="105" font-size="18" fill="#bdc9ee">OVERHEAD PLAN   /   V1</text>
+<g stroke-linecap="round" stroke-linejoin="round">
+<path d="M65 1020V390 Q65 160 310 160 Q565 160 565 390 V1020Z" fill="#152654" stroke="#788bdf" stroke-width="6"/>
+<g fill="none">
+<path d="M508 1018V381 Q506 225 310 225 Q126 225 126 390" stroke="#7387bf" stroke-width="7"/>
+<path d="M536 932V381 Q536 192 310 192 Q94 192 94 399 L172 456" stroke="#58e9ff" stroke-width="4" stroke-dasharray="10 10"/>
+<path d="M526 521l10 -19 10 19 M333 182l-20 10 20 10 M148 454l24 2 -7 -22" stroke="#58e9ff" stroke-width="5"/>
+<path d="M421 535 C492 455 432 395 397 334" stroke="#f66bc3" stroke-width="47"/>
+<path d="M421 535 C492 455 432 395 397 334" stroke="#63266c" stroke-width="35"/>
+<path d="M396 337 C397 502 489 550 484 725 L484 865 393 921" stroke="#b5a1ff" stroke-width="5" stroke-dasharray="4 10"/>
+<path d="M473 715l11 19 10 -19" stroke="#b5a1ff" stroke-width="5"/>
+</g>
+<circle cx="391" cy="308" r="65" fill="#baa5ff"/>
+<g fill="#192045"><circle cx="370" cy="287" r="9"/><circle cx="410" cy="287" r="9"/><ellipse cx="394" cy="336" rx="27" ry="21"/></g>
+<circle cx="438" cy="302" r="9" fill="#9984dd"/>
+<circle cx="214" cy="327" r="40" fill="#ffbd49"/>
+<ellipse cx="214" cy="327" rx="65" ry="14" transform="rotate(-20 214 327)" fill="none" stroke="#ff82ca" stroke-width="6"/>
+<g fill="#fc74be" stroke="#ffdaef" stroke-width="5"><circle cx="213" cy="464" r="34"/><circle cx="311" cy="464" r="34"/><circle cx="262" cy="549" r="34"/></g>
+<g text-anchor="middle" font-weight="bold" font-size="23" fill="#151d46"><text x="213" y="472">A</text><text x="311" y="472">B</text><text x="262" y="557">C</text></g>
+<g fill="none" stroke-width="6">
+<path d="M321 950L129 612 Q97 530 214 367" stroke="#ffca67" stroke-dasharray="12 10"/>
+<path d="M191 378l23 -11 -2 24" stroke="#ffca67"/>
+<path d="M250 950L421 535" stroke="#ff81ce" stroke-dasharray="12 10"/>
+<path d="M403 551l18 -16 3 24" stroke="#ff81ce"/>
+<path d="M68 869L191 949 M506 869L383 949 M115 735V843L193 892 M457 735V843L379 892" stroke="#8298dd"/>
+</g>
+<g fill="#22618f" stroke="#6ceafa" stroke-width="4"><path d="M146 744V828L216 867Z"/><path d="M427 744V828L357 867Z"/></g>
+<path d="M192 931L254 960 M382 931L320 960" stroke="#fff1cb" stroke-width="24"/>
+<circle cx="536" cy="934" r="16" fill="#d5eaff"/>
+<path d="M536 960v41" stroke="#58e9ff" stroke-width="11"/>
+<text x="286" y="1004" text-anchor="middle" font-size="15" letter-spacing="3">DRAIN</text>
+</g>
+<g font-size="18" fill="#c4d1ee">
+<text x="620" y="208" font-size="33" font-weight="bold" fill="white">Wake Up the Moon</text>
+<text x="620" y="265" fill="#58e9ff" font-weight="bold">01    Launch</text>
+<text x="620" y="299">The right lane loops over the top</text><text x="620" y="325">and feeds the alien bumpers.</text>
+<text x="620" y="385" fill="#ff93d2" font-weight="bold">02    Light all three aliens</text>
+<text x="620" y="419">Hit A, B and C in any order.</text><text x="620" y="445">The Moon opens its eyes and</text><text x="620" y="471">the tube entrance lights up.</text>
+<text x="620" y="531" fill="#ffca67" font-weight="bold">03    Optional planet shot</text>
+<text x="620" y="565">Use the right flipper to hit the</text><text x="620" y="591">yellow planet for a 2× jackpot.</text>
+<text x="620" y="651" fill="#ff93d2" font-weight="bold">04    Shoot the glass tube</text>
+<text x="620" y="685">Aim from the left flipper. A lit</text><text x="620" y="711">shot scores the jackpot. An unlit</text><text x="620" y="737">shot returns without a bonus.</text>
+<text x="620" y="797" fill="#b5a1ff" font-weight="bold">05    Return to play</text>
+<text x="620" y="831">A hidden chute feeds the right</text><text x="620" y="857">flipper. After a jackpot, reset</text><text x="620" y="883">the aliens and multiplier.</text>
+<path d="M620 921H990" stroke="#485682"/>
+<text x="620" y="960" font-size="16">Dashed lines show intended paths.</text><text x="620" y="987" font-size="16">Cyan triangles are slingshots.</text>
+</g>
+<text x="66" y="1070" font-size="16" fill="#9aabd8">DESIGN STUDY    /    Shot angles, clearances and return speeds need playtesting.</text>
+</g></svg>
