@@ -127,3 +127,33 @@ test('alien score feedback pauses and expires independently of the score',()=>{
     assert.ok(g.score>=100)
   }finally{g.dispose()}
 })
+
+test('each alien fires outward on a gentle hit and only scores once',()=>{
+  for(const [i,x,y,dx,dy] of [[0,.20,.608,1,0],[1,.588,.608,-1,0],[2,.394,.886,0,-1]]){
+    const hits=[]
+    const g=createGame((kind,id)=>{if(kind==='bumper')hits.push(id)})
+    try{
+      Object.assign(g,{phase:'live',x,y,vx:dx*.45,vy:dy*.45})
+      g.advance(.04)
+      assert.ok(-(g.vx*dx+g.vy*dy)>2.5)
+      assert.deepEqual(hits,[i])
+      assert.equal(g.score,100)
+      assert.equal(g.lights,1<<i)
+    }finally{g.dispose()}
+  }
+})
+
+test('a full plunge can chain hits and still return to the flippers',()=>{
+  const hits=[]
+  const g=createGame((kind,id)=>{if(kind==='bumper')hits.push(id)})
+  try{
+    g.launch(1)
+    for(let i=0;i<300;i++){
+      g.advance(1/60)
+      if(g.phase==='live'&&g.y>1.4)break
+    }
+    assert.ok(new Set(hits).size>=2)
+    assert.equal(g.phase,'live')
+    assert.ok(g.y>1.4)
+  }finally{g.dispose()}
+})

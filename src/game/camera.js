@@ -39,7 +39,7 @@ export function createCameraRig(){
     const sin=Math.sin(pitch*rad),cos=Math.cos(pitch*rad)
     const tan=Math.tan(camera.fov*rad/2)
     const distance=span/(2*tan)
-    const y=.28+(g.phase==='tube'?1.2*g.transit:0)
+    const y=g.phase==='tube'?g.height:.28
     if(g.phase!=='over'&&!hidden){
       const limit=.66*tan
       const near=(limit*(distance-y*sin)+y*cos)/(sin+limit*cos)

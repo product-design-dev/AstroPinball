@@ -1,3 +1,4 @@
+import {tunnelPoint} from './tunnel.js'
 import R from '@dimforge/rapier2d-compat'
 export const ready=R.init()
 export const bumpers=[[.296,.608],[.492,.608],[.394,.79],[.265,.35]]
@@ -141,7 +142,11 @@ export function createGame(sound=()=>{}){
     if(g.phase==='tube'){
       const f=Math.min(1,t/.6)
       g.transit=f
-      g.x=.704+.104*Math.sin(f*Math.PI)-.052*f;g.y=.79-.5*f
+      const [x,h,z]=tunnelPoint(f)
+      const entry=Math.max(0,1-f/.15)**2
+      g.x=x/10+g.entryX*entry
+      g.y=z/10+g.entryY*entry
+      g.height=h-(h-.28)*entry
       if(t>.85)Object.assign(g,{phase:'live',x:.814,y:1.15,vx:-.12,vy:1.1})
       return
     }
@@ -187,7 +192,8 @@ export function createGame(sound=()=>{}){
       if(i===3)g.mult=2
       else g.lights|=1<<i
       const [x,y]=bumpers[i],angle=Math.atan2(g.y-y,g.x-x)
-      const speed=Math.max(1.52,Math.hypot(g.vx,g.vy))
+      // Powered pop bumpers launch radially. The planet keeps its softer response.
+      const speed=Math.max(i===3?1.52:2.65,Math.hypot(g.vx,g.vy))
       g.vx=speed*Math.cos(angle);g.vy=speed*Math.sin(angle)
     })
     g.angles.forEach((a,i)=>{
@@ -196,6 +202,7 @@ export function createGame(sound=()=>{}){
     })
     if(g.vy<0&&Math.hypot(g.x-.704,g.y-.79)<.078){
       sound('tube');g.phase='tube';t=0;g.transit=0
+      g.entryX=g.x-.704;g.entryY=g.y-.79;g.height=.28
       if(g.lights===7){sound("jackpot");award(5000*g.mult);g.lights=0;g.mult=1}
     }
     if(g.y>1.76){g.lives--;sound("drain");serve()}

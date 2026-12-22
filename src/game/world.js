@@ -1,3 +1,4 @@
+import {tunnelPoint} from './tunnel.js'
 import * as T from 'three'
 import {walls,bumpers,bat} from './physics'
 
@@ -224,12 +225,15 @@ export function buildWorld(){
   for(const r of [1.32,1.41,1.7])ring(root,4.44,.003,12.36,r,.014,0x368ade)
   for(let i=0;i<36;i++){
     const a=i*pi/18
-    drum(root,4.44+1.55*Math.cos(a),.005,12.36,.043,.01,i%3?0x449ded:ice,true)
+    drum(root,4.44+1.55*Math.cos(a),.005,12.36+1.55*Math.sin(a),.043,.01,i%3?0x449ded:ice,true)
   }
   drum(root,4.44,.002,12.36,1.26,.01,0x232365)
   const logo=group(root,4.44,.04,12.36)
   orb(logo,0,0,0,.56,gold,.04)
-  ring(logo,0,.04,0,.92,.062,pink).scale.y=.32
+  // Tuck the far half of the orbit behind the planet on the badge.
+  const orbit=ring(logo,0,.012,0,.92,.062,pink)
+  orbit.scale.set(1,.32,.1)
+  orbit.rotation.x-=.12
   logo.rotation.y=.38
   const lights=[]
   for(let i=0;i<3;i++){
@@ -282,27 +286,68 @@ export function buildWorld(){
   })
   // The front of the helix follows the striker. Its rear seat stays fixed.
   const striker=group(root,9.44,.28,14.86)
-  const steel=0xbfd6ff
-  function collar(parent,z,r,length,color){
-    const part=drum(parent,0,0,z,r,length,color)
-    part.rotation.x=pi/2
+  const steel=new T.MeshStandardMaterial({color:0xd2e0ff,metalness:.72,roughness:.28})
+  function collar(parent,z,r,length,finish,round=.018){
+    const h=length/2
+    const profile=new T.Path()
+    profile.moveTo(0,-h)
+    profile.lineTo(r-round,-h)
+    profile.quadraticCurveTo(r,-h,r,-h+round)
+    profile.lineTo(r,h-round)
+    profile.quadraticCurveTo(r,h,r-round,h)
+    profile.lineTo(0,h)
+    const geo=new T.LatheGeometry(profile.getPoints(6),48)
+    geo.rotateX(pi/2)
+    mesh(parent,geo,finish.isMaterial?finish:mat(finish),0,0,z)
   }
-  collar(striker,-.02,.247,.18,navy)
-  collar(striker,.1,.275,.108,steel)
-  collar(striker,.18,.252,.074,pink)
+  collar(striker,-.02,.247,.18,navy,.043)
+  collar(striker,.1,.275,.108,steel,.032)
+  collar(striker,.18,.252,.074,pink,.025)
   collar(striker,1.205,.077,2.22,steel)
-  collar(striker,2.26,.23,.12,navy)
-  collar(striker,2.41,.325,.22,pink)
-  collar(striker,2.54,.272,.06,white)
+  // Revolve a curved grip around the plunger shaft. The white insert sits
+  // just inside the rolled lip so the seam stays clean at grazing angles.
+  function turnedGrip(profile,color){
+    const geo=new T.LatheGeometry(profile.getPoints(12),64)
+    geo.rotateX(pi/2)
+    mesh(striker,geo,mat(color),0,0,0)
+  }
+  collar(striker,2.18,.126,.14,navy)
+  collar(striker,2.206,.148,.046,steel)
+  const grip=new T.Path()
+  grip.moveTo(0,2.22)
+  grip.lineTo(.13,2.22)
+  grip.bezierCurveTo(.21,2.22,.245,2.26,.282,2.26)
+  grip.quadraticCurveTo(.35,2.26,.35,2.328)
+  grip.lineTo(.35,2.462)
+  grip.quadraticCurveTo(.35,2.53,.282,2.53)
+  grip.lineTo(.253,2.53)
+  grip.quadraticCurveTo(.244,2.53,.244,2.52)
+  grip.lineTo(0,2.52)
+  turnedGrip(grip,pink)
+  const insert=new T.Path()
+  insert.moveTo(.245,2.52)
+  insert.quadraticCurveTo(.245,2.548,.216,2.548)
+  insert.quadraticCurveTo(.108,2.556,0,2.556)
+  turnedGrip(insert,white)
   const socket=group(root,9.44,.28,16.81)
-  collar(socket,0,.292,.18,blue)
-  collar(socket,-.112,.256,.052,steel)
+  collar(socket,-.112,.256,.058,steel)
+  collar(socket,0,.302,.18,blue,.046)
+  collar(socket,.085,.242,.048,steel)
+  collar(socket,.109,.156,.047,navy)
   const coil=group(root,9.44,.28,15.07)
   const turns=Array.from({length:145},(_,j)=>{
     const a=j*Math.PI/9
-    return [.184*Math.cos(a),.184*Math.sin(a),1.63*j/144]
+    return new T.Vector3(.184*Math.cos(a),.184*Math.sin(a),1.63*j/144)
   })
-  pipe(coil,turns,.036,steel)
+  // Compress the spacing between turns without flattening the wire itself.
+  const spring=new T.TubeGeometry(new T.CatmullRomCurve3(turns),288,.036,12)
+  const compressed=spring.attributes.position.clone()
+  for(let k=0;k<compressed.count;k++){
+    const t=Math.floor(k/(spring.parameters.radialSegments+1))/spring.parameters.tubularSegments
+    compressed.setZ(k,compressed.getZ(k)-t)
+  }
+  spring.morphAttributes.position=[compressed]
+  const wire=mesh(coil,spring,steel,0,0,0)
   const gauge=Array.from({length:10},(_,i)=>
     pipe(root,[[9.05,.05,14.55+i*.23],[9.155,.05,14.55+i*.23]],.033,blue))
   function eye(p,x,y,z,r){
@@ -315,15 +360,47 @@ export function buildWorld(){
     pipe(p,[[x*.45,y,0],[x,y+.28,0]],.025,col)
     orb(p,x,y+.28,0,.069,col,.069,.069,true)
   }
+  // Turn the skirt and molded cap once and reuse them on all three bumpers.
+  const skirtProfile=new T.Path()
+  skirtProfile.moveTo(.29,.032)
+  skirtProfile.lineTo(.644,.032)
+  skirtProfile.quadraticCurveTo(.714,.038,.714,.08)
+  skirtProfile.quadraticCurveTo(.714,.102,.644,.112)
+  skirtProfile.bezierCurveTo(.51,.124,.434,.215,.365,.215)
+  skirtProfile.lineTo(.29,.215)
+  const skirtGeo=new T.LatheGeometry(skirtProfile.getPoints(8),64)
+  const capProfile=new T.Path()
+  capProfile.moveTo(0,.568)
+  capProfile.lineTo(.568,.568)
+  capProfile.quadraticCurveTo(.673,.568,.673,.647)
+  capProfile.bezierCurveTo(.673,.765,.54,.82,.409,.82)
+  capProfile.lineTo(0,.82)
+  const capGeo=new T.LatheGeometry(capProfile.getPoints(10),64)
+  const chrome=new T.MeshStandardMaterial({color:0x8496c2,metalness:.92,roughness:.16,envMapIntensity:.75})
+  const strikeGeo=new T.TorusGeometry(.552,.062,12,64)
   const aliens=bumpers.slice(0,3).map(([u,v],i)=>{
     const x=u*10,z=v*10
     shade(x,z,1.1)
     ring(root,x,.025,z,.83,.025,ice)
     const o=group(root,x,0,z)
-    for(let j=0;j<5;j++)drum(o,0,.08+j*.12,0,.54,.12,j%2?0xff94eb:0x753bbd,j%2===1)
-    const halo=ring(o,0,.59,0,.58,.105,pink,false)
-    drum(o,0,.63,0,.54,.12,pink)
-    const head=group(o,0,1.02,0)
+    const skirt=mesh(o,skirtGeo,mat(0xb0a2ed),0,0,0)
+    drum(o,0,.33,0,.345,.47,navy)
+    const lens=drum(o,0,.335,0,.354,.225,0xff87db,true)
+    // Only the strike ring and its guide rods move when the coil fires.
+    const strike=group(o,0,.458,0)
+    mesh(strike,strikeGeo,chrome,0,0,0).rotation.x=pi/2
+    for(const side of [-1,1]){
+      mesh(strike,new T.CylinderGeometry(.041,.041,.425,16),chrome,side*.55,-.21,0)
+    }
+    ring(o,0,.56,0,.517,.042,navy,false)
+    mesh(o,capGeo,mat(pink),0,0,0)
+    const halo=ring(o,0,.688,0,.652,.027,0xffc6e6)
+    ring(o,0,.812,0,.42,.022,white,false)
+    drum(o,0,.824,0,.392,.018,0xb12787)
+    for(const side of [-1,1]){
+      mesh(o,new T.CylinderGeometry(.041,.049,.028,12),chrome,side*.518,.79,0)
+    }
+    const head=group(o,0,1.17,0)
     head.rotation.x=-.46
     const col=[0xff88c7,0x9692ff,gold][i]
     orb(head,0,0,0,.345,col,i===1?.43:.31)
@@ -341,7 +418,7 @@ export function buildWorld(){
       pipe(head,[[0,.27,0],[-.076,.36,0],[.08,.45,0],[0,.56,0]],.023,gold)
       orb(head,0,.59,0,.084,0xfffcaa,.084,.084,true)
     }
-    return {head,halo,o}
+    return {head,halo,lens,strike,skirt}
   })
   shade(2.65,3.5,1.15)
   const planet=group(root,2.65,.82,3.5)
@@ -363,16 +440,92 @@ export function buildWorld(){
     eye(o,0,0,0,.24);return o
   })
   orb(moon,0,-.31,1.154,.54,0x080322,.49,.13)
-  const tube=[]
-  for(let i=0;i<=40;i++){
-    const f=i/40
-    tube.push([7.04+1.04*Math.sin(f*pi)-.52*f,.29+1.2*f,7.9-5*f])
+  const tunnelParts=root.children.length
+  // A clear bore with stronger reflections along the silhouette.
+  const path=new T.CatmullRomCurve3(Array.from({length:81},(_,i)=>
+    new T.Vector3(...tunnelPoint(i/100))))
+  const glass=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,side:T.DoubleSide,
+    vertexShader:`
+      varying vec3 n;
+      varying vec3 view;
+      void main(){
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        n=normalMatrix*normal;
+        view=-p.xyz;
+        gl_Position=projectionMatrix*p;
+      }`,
+    fragmentShader:`
+      varying vec3 n;
+      varying vec3 view;
+      void main(){
+        vec3 normal=normalize(n);
+        vec3 eye=normalize(view);
+        float rim=pow(1.-abs(dot(normal,eye)),2.);
+        float shine=pow(max(0.,dot(reflect(-eye,normal),normalize(vec3(-.55,.82,.18)))),16.);
+        vec3 color=mix(vec3(.16,.48,.94),vec3(.78,.98,1.),rim+shine);
+        gl_FragColor=vec4(color,.105+.58*rim+.48*shine);
+        #include <colorspace_fragment>
+      }`
+  })
+  mesh(root,new T.TubeGeometry(path,96,.463,48),glass,0,0,0).renderOrder=2
+  const strips=[]
+  const up=new T.Vector3(0,1,0)
+  function stripe(angle,radius,width,color){
+    const pts=Array.from({length:81},(_,i)=>{
+      const t=i/80
+      const tangent=path.getTangentAt(t)
+      const side=new T.Vector3().crossVectors(tangent,up).normalize()
+      const top=new T.Vector3().crossVectors(side,tangent)
+      return path.getPointAt(t).addScaledVector(side,radius*Math.cos(angle))
+        .addScaledVector(top,radius*Math.sin(angle)).toArray()
+    })
+    return pipe(root,pts,width,color,true)
   }
-  const glass=pipe(root,tube,.435,white)
-  glass.material=new T.MeshPhongMaterial({color:0xb1edff,transparent:true,opacity:.32,shininess:85,depthWrite:false})
-  const strips=[-1,1].map(d=>pipe(root,tube.map(([x,y,z])=>[x+d*.39,y+.135,z]),.035,pink,true))
-  pipe(root,tube.map(([x,y,z])=>[x-.23,y+.36,z]),.014,white,true)
-  ring(root,7.04,.035,7.9,.57,.04,pink)
+  for(const sign of [-1,1]){
+    const angle=sign===1?-.18:pi+.18
+    stripe(angle,.457,.049,0x7436a9)
+    strips.push(stripe(angle,.483,.032,pink))
+    stripe(angle+sign*.13,.465,.011,0xffd6fb)
+  }
+  stripe(2.17,.462,.019,white)
+  stripe(2.32,.462,.007,0xc8fcff)
+  // Each gasket lies in the local cross section, perpendicular to travel.
+  function gasket(t,r,w,color,lit=false){
+    const pos=path.getPointAt(t)
+    const part=ring(root,pos.x,pos.y,pos.z,r,w,color,lit)
+    part.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),path.getTangentAt(t))
+    return part
+  }
+  gasket(.027,.47,.083,navy)
+  gasket(.015,.47,.074,pink)
+  gasket(0,.469,.04,0xffc4ec,true)
+  gasket(.047,.468,.023,ice,true)
+  for(const t of [.34,.65]){
+    gasket(t,.467,.018,0x92dfff)
+    gasket(t+.006,.466,.009,white,true)
+  }
+  // Rake the open end upward so the bore reads from the overhead camera.
+  // Apply the same cut to glass, trim and gaskets, leaving the centerline intact.
+  const v=new T.Vector3()
+  for(const part of root.children.slice(tunnelParts)){
+    part.updateMatrix()
+    const inverse=part.matrix.clone().invert()
+    const positions=part.geometry.attributes.position
+    for(let i=0;i<positions.count;i++){
+      v.fromBufferAttribute(positions,i).applyMatrix4(part.matrix)
+      const weight=T.MathUtils.smoothstep(v.z,6.83,7.76)
+      v.z-=.65*(v.y-.52)*weight
+      v.applyMatrix4(inverse)
+      positions.setXYZ(i,v.x,v.y,v.z)
+    }
+    part.geometry.computeVertexNormals()
+    part.geometry.computeBoundingSphere()
+  }
+  for(let i=0;i<5;i++){
+    const [x,,z]=tunnelPoint(.04+i*.14)
+    shade(x,z,.69)
+  }
   // The launch crew and their runway lights sit outside the live rail.
   const platform=group(root,11.48,0,14.85)
   drum(platform,0,.19,0,1.21,1.45,blue)
@@ -454,6 +607,8 @@ export function buildWorld(){
     ctx.fillRect(i*22,34+i%4*4,8,19)
   }
   reflection.needsUpdate=true
+  steel.envMap=reflection
+  chrome.envMap=reflection
   const shadow=shade(0,0,.445)
   const locator=ring(root,0,0,0,.338,.021,white)
   const floor=mesh(root,new T.PlaneGeometry(100,100),mat(0x29276f),0,-4.5,0)
@@ -470,9 +625,9 @@ export function buildWorld(){
     })
     striker.position.z=14.86+g.pull
     coil.position.z=15.07+g.pull
-    coil.scale.z=(1.63-g.pull)/1.63
+    wire.morphTargetInfluences[0]=g.pull
     gauge.forEach((tick,i)=>tick.material=mat(g.pull*10>i?(i>7?pink:ice):blue,true))
-    ball.position.set(g.x*10,.28+(g.phase==='tube'?1.2*g.transit:0),g.y*10)
+    ball.position.set(g.x*10,g.phase==='tube'?g.height:.28,g.y*10)
     ball.visible=g.phase!=='over'&&(g.phase!=='tube'||g.transit<.8)
     locator.position.set(ball.position.x,.054,ball.position.z)
     locator.visible=ball.visible&&g.phase!=='tube'
@@ -486,13 +641,20 @@ export function buildWorld(){
       bands.forEach(band=>band.morphTargetInfluences[0]=snap)
     })
     paddles.forEach((o,i)=>o.rotation.y=(i?1:-1)*g.angles[i])
-    aliens.forEach(({o,head,halo},i)=>{
+    aliens.forEach(({head,halo,lens,strike,skirt},i)=>{
       const active=g.lights&(1<<i)
       lights[i].material=mat(active?gold:0x4487cf,true)
-      halo.material=mat(active?ice:pink,true)
+      const age=.24-g.flash[i]
+      const snap=Math.min(1,age/.03)*(1-T.MathUtils.smoothstep(age,.045,.12))
       const hit=Math.sin(g.flash[i]*pi/.24)
-      o.scale.y=1-hit*.21
-      head.position.y=1.02+.045*Math.sin(time*3+i)+hit*(.16+i*.14)
+      // Brief overshoot as the spring lifts the strike ring back to its stop.
+      const release=T.MathUtils.clamp((age-.105)/.135,0,1)
+      const rebound=.052*Math.sin(2*pi*release)*(1-release)**2
+      strike.position.y=.458-.173*snap+rebound
+      skirt.scale.y=1-.24*snap
+      halo.material=mat(age<.095?white:active?ice:0xffc6e6,true)
+      lens.material=mat(age<.095?white:active?ice:0xff87db,true)
+      head.position.y=1.17+.016*Math.sin(time*3+i)+hit*(.13+i*.072)
       head.rotation.y=.21*Math.sin(time*2+i)+hit*(i-1)
     })
     eyes.forEach(o=>o.scale.y=g.lights===7?1:.4)
