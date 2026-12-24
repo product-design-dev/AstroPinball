@@ -6,12 +6,37 @@
 <title>Moon Monster Pinball • Wake Up the Moon</title>
 <meta name="description" content="Play Moon Monster Pinball. Light three alien bumpers and shoot the glass tube to wake up the Moon.">
 <link rel="canonical" href="https://moonmonsterpinball.com/">
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/png" sizes="128x128" href="/favicon.png">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://moonmonsterpinball.com/">
+<meta property="og:title" content="Moon Monster Pinball">
+<meta property="og:description" content="Light up the alien bumpers, shoot the glass tube and wake up the Moon in this free browser pinball game.">
+<meta property="og:image" content="https://moonmonsterpinball.com/moon-monster-pinball.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Moon Monster Pinball with three alien bumpers, a sleeping purple Moon and pink flippers.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Moon Monster Pinball">
+<meta name="twitter:description" content="Light up the alien bumpers, shoot the glass tube and wake up the Moon.">
+<meta name="twitter:image" content="https://moonmonsterpinball.com/moon-monster-pinball.jpg">
+<meta name="twitter:image:alt" content="Moon Monster Pinball with three alien bumpers, a sleeping purple Moon and pink flippers.">
 <link rel="stylesheet" href="/src/fonts.css">
 <style>
 *{box-sizing:border-box;touch-action:none;user-select:none}
 body{margin:0;color:white;font:550 15px Orbitron,system-ui;background:#152c81;overflow:hidden}
 #game{height:100dvh}
+#loading{position:fixed;inset:0;z-index:100;display:grid;place-items:center;
+  background:radial-gradient(ellipse at 50% 110%,#704ca9,transparent 66%),
+    linear-gradient(150deg,#493380,#291b52 48%,#170f35);
+  color:#fff;font:800 min(12.75vw,20.4vh,136px)/1.1 Orbitron,system-ui;text-align:center}
+#loading::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:center repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='458' height='386'%3E%3Cpath fill='%23cca9ff' opacity='.76' d='M86 62q1 6 7 7-6 1-7 7-1-6-7-7 6-1 7-7M362 282q1 5 6 6-5 1-6 6-1-5-6-6 5-1 6-6M265 340q0 4 4 4-4 0-4 4 0-4-4-4 4 0 4-4'/%3E%3Cpath stroke='white' stroke-opacity='.7' stroke-width='2.4' stroke-linecap='round' d='M113 56h0M205 131h0M390 99h0M39 210h0M336 302h0M124 324h0M275 22h0M429 361h0'/%3E%3Cpath stroke='%23dfcdff' stroke-opacity='.6' stroke-width='1.5' stroke-linecap='round' d='M37 30h0M175 81h0M342 147h0M406 224h0M54 303h0M219 249h0M97 166h0M283 89h0M184 369h0M328 42h0M165 280h0'/%3E%3C/svg%3E");
+  mask-image:radial-gradient(ellipse 52% 26% at center,transparent 60%,black 100%)}
+#loadError{display:none;padding:0 18px;font:500 16px/1.5 system-ui}
+#loadError a{color:#ffadd5}
+#loading.failed #loadingStatus{display:none}
+#loading.failed #loadError{display:block}
 main{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 5px #100848}
 [hidden]{display:none!important}
 button{pointer-events:auto;color:#151046;background:#fff;border:0;border-radius:8px;font:700 15px Orbitron,system-ui;box-shadow:none;text-shadow:none;padding:12px 22px;cursor:pointer}
@@ -93,13 +118,18 @@ nav,.touch{display:none}
   #intro{align-content:end;justify-items:center;padding-bottom:8vh;text-align:center;background:linear-gradient(0deg,#070937 23%,#090942bf 41%,transparent 77%),url('/docs/references/ConceptArt.png') 54% top/auto 78% no-repeat,#070937}
   h1{font-size:clamp(42px,12vw,82px)}
 }
-#result{text-shadow:none;position:absolute;inset:0;display:grid;place-content:center;text-align:center;justify-items:center;--section-gap:clamp(20px,4vh,36px);background:radial-gradient(ellipse,#10113cf5,#090927b8);backdrop-filter:blur(5px);pointer-events:auto;animation:appear .22s ease-out}
+#result{color:#e8ddff;text-shadow:0 0 .23em #ab77ff66;position:absolute;inset:0;display:grid;place-content:center;text-align:center;justify-items:center;--section-gap:clamp(16px,3.2vh,28px);background:radial-gradient(ellipse,#10113cf5,#090927b8);backdrop-filter:blur(5px);pointer-events:auto;animation:appear .22s ease-out}
+#result h2,#result #total{text-shadow:0 1px #ad8cf9,0 0 .23em #ab77ff88}
 #result h2{margin:0 0 var(--section-gap);font-size:clamp(26px,min(12.6vw,9vh),88px);font-weight:900;line-height:1;letter-spacing:-.035em;-webkit-text-stroke:.012em}
-#result small{display:flex;align-items:center;gap:14px;color:#c6c8d4;font-size:clamp(11px,1.5vh,13px);letter-spacing:.2em;line-height:1.3}
+#result.game-over h2{font-size:clamp(24px,min(9.5vw,6.75vh),66px)}
+#result small{display:flex;align-items:center;gap:14px;font-size:clamp(11px,1.5vh,13px);letter-spacing:.2em;line-height:1.3}
 #result small:before,#result small:after{content:"";width:clamp(36px,12vw,72px);height:1px;background:#ffffff38}
-#total{margin:7px 0 10px;font-size:clamp(26px,min(10vw,5.6vh),54px);line-height:1.1}
-#best{color:#d1d2db;font-size:clamp(12px,1.65vh,15px);font-weight:500}
-#replay{margin-top:var(--section-gap);min-width:192px;min-height:56px;font-size:16px}
+#total{margin-top:6px;font-size:clamp(26px,min(10vw,5.6vh),54px);line-height:1.1}
+#result.game-over #total{font-size:clamp(30px,min(13vw,7.3vh),70px);font-weight:800}
+#result.game-over #total.long-score{font-size:min(10vw,7.3vh,70px)}
+#best.record{text-shadow:none;color:#ffd65c;font-weight:700}
+#best{margin-top:9px;font-size:clamp(12px,1.65vh,15px);font-weight:500}
+#replay{background:#b81c5c;color:inherit;text-shadow:inherit;margin-top:var(--section-gap);min-width:192px;min-height:56px;font-size:16px}
 @keyframes appear{from{opacity:0}}
 #bonus{font-size:12px;color:#ff91c8;margin-top:3px}
 #hud.finished header,#hud.finished footer{display:none}
@@ -191,12 +221,21 @@ nav,.touch{display:none}
   #stats{white-space:normal}
 
 }
-#help{position:absolute;top:68px;right:16px;width:187px;text-shadow:none;z-index:2}
+#help{position:absolute;top:68px;right:16px;width:206px;text-shadow:none;z-index:2}
 #openHelp[aria-expanded=true]{color:white;background:#da236d}
 #helpCard{padding:13px 15px 16px;border-radius:9px;background:linear-gradient(155deg,#1a2059f7,#0b0f3df5);border:1px solid #bbbfff38;color:white;box-shadow:0 6px 16px #08093330}
 #helpCard h2{display:flex;gap:7px;align-items:center;font-size:13px;font-weight:800;margin:0 0 17px}
 #helpCard h2 svg{width:16px;height:16px;fill:#ffd65c}
 #helpCard p{font:550 12px/1.55 Orbitron,system-ui;margin:10px 0 0;color:#e0e5ff}
+#helpCard .contact{font-size:10px}
+#helpCard .contact span{display:block}
+#helpCard .contact .copied{color:#ffaad5}
+@media(prefers-reduced-motion:no-preference){
+  #helpCard .contact .copied{animation:copyNotice .24s ease-out}
+  @keyframes copyNotice{from{opacity:0;transform:translateY(4px)}}
+}
+#help .contact button{display:block;width:100%;height:auto;background:transparent;text-align:left;user-select:text;overflow-wrap:anywhere;color:#ffaad5;font:500 12px/2 system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px}
+#help .contact button:hover,#help .contact button:focus-visible{color:white}
 #helpCard hr{border:0;border-top:1px solid #abbcff38;margin:13px 0}
 #helpCard kbd{display:inline-grid;place-items:center;min-width:43px;height:28px;border-radius:6px;color:white;font:500 18px Orbitron,system-ui;background:color-mix(in srgb,var(--accent) 75%,#151049)}
 #helpCard .launchKey{width:100%;font-size:11px;letter-spacing:.12em}
@@ -206,9 +245,21 @@ nav,.touch{display:none}
 #help button{display:grid;place-items:center;padding:0;width:38px;height:38px;border-radius:9px;background:#101347dc;color:white}
 #help #closeHelp{position:absolute;right:3px;top:3px;background:transparent;color:#ccd4ff;font-size:15px}
 #help #closeHelp:hover{color:white;background:#ffffff12}
+#helpCard{max-height:calc(100dvh - 76px);overflow:auto;pointer-events:auto;touch-action:pan-y}
+#helpCard *{touch-action:pan-y}
+#helpTabs{display:flex;margin:-5px 0 12px;border-bottom:1px solid #abbcff38}
+#helpTabs button{flex:1;height:32px;background:transparent;border-radius:0;color:#ccc7ef;font-size:11px}
+#helpTabs button[aria-selected=true]{color:white;position:relative}
+#helpTabs button[aria-selected=true]::after{content:"";position:absolute;inset:auto 6px -1px;height:3px;border-radius:3px;background:#ff509d}
+#helpPages{display:grid}
+#helpPages [role=tabpanel]{grid-area:1/1}
+#helpPages > [role=tabpanel][aria-hidden=true]{visibility:hidden}
+#missionPage{display:grid;align-content:space-between;gap:8px}
+#missionPage p{margin:0;font-size:11px;line-height:1.5}
+#missionPage b{color:#ffabd5}
 
 @media(max-width:760px),(pointer:coarse){
-  #help{right:10px;top:64px;width:195px}
+  #help{right:10px;top:64px;width:206px}
   #helpCard{padding:12px 14px 15px}
   #helpCard h2{margin-bottom:12px}
   #helpCard .touch{display:block}
@@ -217,7 +268,7 @@ nav,.touch{display:none}
   #helpCard hr{margin:10px 0}
 }
 @media(max-width:480px){
-  #help{right:6px;top:60px;width:min(180px,48vw)}
+  #help{right:6px;top:60px;width:min(206px,62vw)}
   aside{gap:3px}
   aside button{width:33px}
   header{left:6px;max-width:calc(100vw - 244px)}
@@ -233,12 +284,38 @@ nav,.touch{display:none}
   aside button{width:31px}
   #helpCard h2{font-size:11px;gap:4px}
 }
-</style></head>
-<body><div id="game">Loading Moon Monster Pinball…</div>
+@media(max-height:380px){
+  #help{width:min(280px,65vw)}
+  #helpCard{padding:9px 12px}
+  #helpCard h2{margin-bottom:9px}
+  #helpTabs{margin:0 0 6px}
+  #missionPage{gap:4px}
+  #helpCard hr{margin:6px 0}
+  #helpCard p,#helpCard .touch p{margin-top:5px}
+}
+@media(max-height:380px) and (max-width:760px),(max-height:380px) and (pointer:coarse){
+  #helpCard .touch{display:flex;align-items:center;gap:10px}
+  #helpCard .touch p{margin:0}
+}
+</style><script>
+window.addEventListener('error',event=>{
+  if(!(event.target instanceof HTMLScriptElement))return
+  const failed=()=>document.getElementById('loading').classList.add('failed')
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',failed,{once:true})
+  else failed()
+},true)
+</script>
+</head>
+<body>
+<div id="loading" role="status">
+  <div id="loadingStatus">Loading...</div>
+  <div id="loadError"><span>Couldn't load the game.</span> <a href="">Try again</a></div>
+</div>
+<div id="game"></div>
 <canvas id="splashes" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
-<main>
+<main inert>
 <section id="intro" hidden>
-<div id="radio" role="group" aria-label="Moon FM · Tracks rotate every four minutes">
+<div id="radio" role="group" aria-label="Moon FM music controls">
 <div class="tuner">
 <button id="prevSong" aria-label="Previous song" title="Previous song ([)" disabled><svg viewBox="0 0 20 20"><path d="M3 3h3v14H3zM17 3v14L7 10z"/></svg></button>
 <output id="track" aria-live="polite"></output>
@@ -269,15 +346,30 @@ nav,.touch{display:none}
   <div id="stats">Loading…</div>
   <div id="bonus" hidden></div>
 </header>
-<section id="help" aria-label="Controls">
+<section id="help" aria-label="How to play">
 <div id="helpCard">
 <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0Q14 10 24 12Q14 14 12 24Q10 14 0 12Q10 10 12 0"/></svg>How to play</h2>
-<button id="closeHelp" aria-label="Close controls">✕</button>
+<button id="closeHelp" aria-label="Close help">✕</button>
+<div id="helpTabs" role="tablist" aria-label="How to play">
+<button id="controlsTab" role="tab" aria-selected="true" aria-controls="controlsPage">Controls</button>
+<button id="missionTab" role="tab" aria-selected="false" aria-controls="missionPage" tabindex="-1">Mission</button>
+</div>
+<div id="helpPages">
+<div id="controlsPage" role="tabpanel" aria-labelledby="controlsTab" tabindex="0">
 <div class="desktop"><kbd class="launchKey">SPACE BAR</kbd><p>Hold to charge.<br>Release to launch.</p></div>
 <div class="touch"><kbd class="launchKey">Launch</kbd><p>Hold or drag down.<br>Release to launch.</p></div>
 <hr>
 <div class="desktop"><div class="keys"><kbd aria-label="Left arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="none" d="M18 12H6 M11 7L6 12L11 17"/></svg></kbd><kbd aria-label="Right arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="none" d="M6 12H18 M13 7L18 12L13 17"/></svg></kbd><span>or A / D</span></div><p>Left and right flippers</p></div>
 <div class="touch"><kbd>◀　▶</kbd><p>Tap either side to flip.</p></div>
+</div>
+<div id="missionPage" role="tabpanel" aria-labelledby="missionTab" aria-hidden="true" tabindex="0">
+<p>Hit all <b>3 aliens</b> to light the tunnel.</p>
+<p>Shoot the lit tunnel to win the <b>jackpot</b>.</p>
+<p>Score <b>5,000 points</b> to wake the Moon and earn an extra ball.</p>
+</div>
+</div>
+<hr>
+<p class="contact"><span role="status">Questions or feedback?</span><button type="button" title="Copy email address" aria-label="Copy info@kevinsmithdesign.com">info@kevinsmithdesign.com</button></p>
 </div>
 </section>
 <aside>

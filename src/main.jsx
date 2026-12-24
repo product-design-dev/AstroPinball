@@ -1,7 +1,7 @@
 import {themes,themeProgress} from './game/themes'
 import {mountPicker} from './themePicker'
 import {createRoot} from 'react-dom/client'
-import {useEffect,useMemo,useRef,useState} from 'react'
+import {Component,useEffect,useMemo,useRef,useState} from 'react'
 import {Canvas,useFrame} from '@react-three/fiber'
 import {createSplashes} from './game/splashes'
 import {createCameraRig} from './game/camera'
@@ -11,6 +11,22 @@ import {buildWorld} from './game/world'
 
 const $=s=>document.querySelector(s)
 const canvas=$('#game')
+const loading=$('#loading')
+function loadFailed(message){
+  $('#loadError span').textContent=message
+  loading.hidden=false
+  $('main').inert=true
+  loading.classList.add('failed')
+}
+function GraphicsError(){
+  useEffect(()=>loadFailed('Enable WebGL 2 and hardware acceleration to play.'),[])
+  return null
+}
+class GameBoundary extends Component{
+  state={failed:false}
+  static getDerivedStateFromError(){return {failed:true}}
+  render(){return this.state.failed?<GraphicsError/>:this.props.children}
+}
 import {createSound} from './game/audio'
 let storage
 try{storage=window.localStorage}catch{}
@@ -28,7 +44,34 @@ function restart(){
 function init(setTheme){
 const helpCard=$('#helpCard')
 const openHelp=$('#openHelp')
+const tabs=Array.from(helpCard.querySelectorAll('[role=tab]'))
+function selectHelpTab(selected){
+  for(const tab of tabs){
+    const active=tab===selected
+    tab.tabIndex=active?0:-1
+    tab.setAttribute('aria-selected',String(active))
+    document.getElementById(tab.getAttribute('aria-controls')).setAttribute('aria-hidden',String(!active))
+  }
+}
+for(const tab of tabs){
+  tab.onclick=e=>{
+    selectHelpTab(tab)
+    if(e.detail)tab.blur()
+  }
+  tab.onkeydown=e=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return
+    e.preventDefault()
+    e.stopPropagation()
+    const next=e.key==='Home'?tabs[0]:e.key==='End'?tabs[1]:tabs.find(t=>t!==tab)
+    selectHelpTab(next)
+    next.focus()
+  }
+}
 function showHelp(visible){
+  if(visible){
+    selectHelpTab(tabs[0])
+    helpCard.scrollTop=0
+  }
   helpCard.hidden=!visible
   openHelp.setAttribute('aria-expanded',String(visible))
 }
@@ -37,6 +80,26 @@ openHelp.onclick=e=>{
   if(e.detail)openHelp.blur()
 }
 $('#closeHelp').onclick=()=>showHelp(false)
+const contact=$('.contact button')
+const notice=$('.contact [role="status"]')
+const promptText=notice.textContent
+let copyTimer
+contact.onclick=async()=>{
+  clearTimeout(copyTimer)
+  notice.classList.remove('copied')
+  try{
+    await navigator.clipboard.writeText(contact.textContent)
+    notice.textContent='Copied!'
+    notice.classList.add('copied')
+  }catch{
+    window.getSelection()?.selectAllChildren(contact)
+    notice.textContent='Copy email manually'
+  }
+  copyTimer=setTimeout(()=>{
+    notice.classList.remove('copied')
+    notice.textContent=promptText
+  },2000)
+}
 const panel=$('#themePanel')
 const palette=$('#chooseTheme')
 palette.hidden=$('#themes').hidden=themes.length<2
@@ -137,20 +200,23 @@ function showResult(){
   $('#hud').classList.toggle('finished',ending)
   $('#result').hidden=!ending
   if(!ending)return
+  $('#result').classList.toggle('game-over',over)
   $('#result h2').textContent=over?'GAME OVER':g.banked?'EXTRA BALL':'BALL '+(g.ballNumber+1)+' OF 3'
   $('#round').textContent=over?'FINAL SCORE':'CURRENT SCORE'
   $('#total').textContent=g.score.toLocaleString('en-US')
+  $('#total').classList.toggle('long-score',g.score>=1000000)
+  $('#best').hidden=!over
   $('#replay').hidden=!over
   $('#earned').textContent=over&&earned.length?'Unlocked · '+earned.join(' · '):''
   if(over){
     const record=g.score>best
+    $('#best').classList.toggle('record',record)
     if(record){
       best=g.score
       try{localStorage.setItem('astro-pinball-best',String(best))}catch{}
     }
     $('#best').textContent=(record?'New personal best!':'Personal best · '+best.toLocaleString('en-US'))
-  }else{
-    $('#best').textContent=g.banked?'Bonus launch earned':'Get ready to launch'
+
   }
 }
 function showMasterMute(muted){
@@ -380,6 +446,10 @@ function Stage(){
     world.update(g,time.current,camera,$("#intro").hidden)
     splashes(camera,size,g)
     hud.current(time.current)
+    if(!loading.hidden){
+      loading.hidden=true
+      $('main').inert=false
+    }
   })
   return <>
     <color attach="background" args={['#123998']}/>
@@ -393,9 +463,8 @@ function Stage(){
 const root=createRoot(canvas)
 // The playfield lettering is painted once when the world is built.
 const lettering=document.fonts.load('800 16px Orbitron').catch(()=>[])
-Promise.all([ready,lettering]).then(()=>root.render(<Canvas dpr={[1,1.5]} gl={{antialias:true,toneMapping:NoToneMapping}}
-  camera={{position:[5,4.7,19.7],fov:43,near:.1,far:100}}
-  fallback={<p>WebGL 2 is required. Enable hardware acceleration to play.</p>}>
+Promise.all([ready,lettering]).then(()=>root.render(<GameBoundary><Canvas dpr={[1,1.5]} gl={{antialias:true,toneMapping:NoToneMapping}}
+  camera={{position:[5,4.7,19.7],fov:43,near:.1,far:100}}>
   <Stage/>
-</Canvas>)).catch(()=>root.render(<p>Could not load the physics engine. Reload to try again.</p>))
+</Canvas></GameBoundary>)).catch(()=>loadFailed('Could not load the physics engine.'))
 if(import.meta.hot)import.meta.hot.dispose(()=>root.unmount())

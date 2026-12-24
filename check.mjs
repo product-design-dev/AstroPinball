@@ -26,6 +26,8 @@ try{
   })
   await p.goto(process.env.GAME_URL || 'http://127.0.0.1:5173')
   await p.waitForFunction(()=>document.querySelector('#stats').innerText.includes('Ball 1/3'))
+  assert.ok(await p.locator('#loading').isHidden())
+  assert.equal(await p.locator('#loading.failed').count(),0,'Startup triggered the error screen')
   if(autoplay)await p.waitForFunction(()=>window.peak>.001,null,{timeout:5000})
   const scored=()=>p.waitForFunction(()=>Number(document.querySelector('strong').textContent)>0)
   assert.ok(await p.locator('#intro').isHidden())

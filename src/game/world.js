@@ -9,7 +9,7 @@ import {tunnelPoint} from './tunnel.js'
 import * as T from 'three'
 import {backRail,walls,bumpers,bat} from './physics'
 
-const blue=0x425ada,navy=0x17124e,gold=0xffaa25,white=0xfffaff
+const blue=0x425ada,navy=0x17124e,white=0xfffaff
 const pi=Math.PI
 export function buildWorld(theme){
   const accent=0xff3979,ice=theme.rail
@@ -821,7 +821,7 @@ export function buildWorld(theme){
       const age=.16-g.sling[i]
       const pulse=g.sling[i]/.16
       cap.material.emissiveIntensity=1.65*pulse*pulse
-      lamps.forEach(lamp=>lamp.material=mat(pulse>.22?gold:white,true))
+      lamps.forEach(lamp=>lamp.material=mat(pulse>.22?theme.ink[1]:white,true))
       const snap=pulse*Math.cos(age*56)*Math.exp(-age*15)
       bands.forEach(band=>band.morphTargetInfluences[0]=snap)
     })
