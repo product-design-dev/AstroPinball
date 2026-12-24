@@ -22,7 +22,7 @@ export function nextExtraBall(score){
   return extraBallScores.find(target=>target>score)
 }
 export function createGame(sound=()=>{}){
-  const g={score:0,lives:3,ballNumber:1,banked:0,extra:false,keys:[false,false],angles:[.42,.42],paused:false}
+  const g={wakes:0,score:0,lives:3,ballNumber:1,banked:0,extra:false,keys:[false,false],angles:[.42,.42],paused:false}
   const world=new R.World({x:0,y:3.35})
   const dt=1/240
   world.timestep=dt
@@ -215,7 +215,10 @@ export function createGame(sound=()=>{}){
       g.flash[i]=.24
       award(i===3?250:100)
       if(i===3)g.mult=2
-      else g.lights|=1<<i
+      else if(!(g.lights&(1<<i))){
+        g.lights|=1<<i
+        if(g.lights===7)g.wakes++
+      }
       const [x,y]=bumpers[i],angle=Math.atan2(g.y-y,g.x-x)
       // Powered pop bumpers launch radially. The planet keeps its softer response.
       const speed=Math.max(i===3?1.52:2.65,Math.hypot(g.vx,g.vy))

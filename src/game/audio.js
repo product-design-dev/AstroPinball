@@ -1,8 +1,15 @@
-import {createMusic} from './music.js'
-// Generate the mechanical transients and musical cues locally after a gesture.
-export function createSound(){
-  let music,musicMuted=false
-  let ctx,master,noise,roll,filter,muted=false
+import {createMusic,tracks} from './music.js'
+// Preferences are optional so audio also works with browser storage disabled.
+export function createSound(storage){
+  function saved(key){
+    try{return storage?.getItem(key)==='true'}catch{return false}
+  }
+  function save(key,value){
+    try{storage?.setItem(key,String(value))}catch{}
+  }
+  const musicKey='astro-pinball-music-muted',masterKey='astro-pinball-master-muted'
+  let music,musicMuted=saved(musicKey),tempo=1
+  let ctx,master,noise,roll,filter,muted=saved(masterKey)
   const last=new Map()
   const spacing={rail:.065,flip:.025,release:.025,sling:.065,bumper:.04,spring:.034}
   function unlock(){
@@ -22,8 +29,8 @@ export function createSound(){
       mix.gain.value=.58
       mix.connect(limiter).connect(ctx.destination)
       master.connect(mix)
-      music=createMusic(ctx,mix)
-      music.mute(musicMuted)
+      music=createMusic(ctx,master,muted||musicMuted)
+      music.setTempo(tempo)
       noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
       const samples=noise.getChannelData(0)
       for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
@@ -38,7 +45,8 @@ export function createSound(){
       source.connect(filter).connect(roll).connect(master)
       source.start()
     }
-    if(ctx.state==='suspended')ctx.resume()
+    // A blocked autoplay request may stay pending until a user gesture.
+    if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume().catch(()=>{})
   }
   function note(from,to,length,level,delay=0,type='sine'){
     const start=ctx.currentTime+delay
@@ -109,14 +117,23 @@ export function createSound(){
     }
   }
   return {unlock,play,
+    get musicMuted(){return musicMuted},
+    get masterMuted(){return muted},
+    get running(){return ctx?.state==='running'},
+    get track(){return music?.track??tracks[0]},
+    skip(step){unlock();music?.change(step)},
+    setTempo(value){tempo=value;music?.setTempo(value)},
     mute(){
       muted=!muted
+      save(masterKey,muted)
       if(master)master.gain.setTargetAtTime(muted?0:1,ctx.currentTime,.012)
+      music?.mute(muted||musicMuted)
       return muted
     },
     muteMusic(){
       musicMuted=!musicMuted
-      music?.mute(musicMuted)
+      save(musicKey,musicMuted)
+      music?.mute(muted||musicMuted)
       return musicMuted
     },
     update(g){

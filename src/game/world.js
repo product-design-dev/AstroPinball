@@ -1,3 +1,5 @@
+import {paintFinish} from './finishes'
+import {createPlayfield} from './playfield'
 import {createMoonBall} from './moonBall'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {lunarGround,lookout} from './lunar.js'
@@ -6,9 +8,10 @@ import {tunnelPoint} from './tunnel.js'
 import * as T from 'three'
 import {backRail,walls,bumpers,bat} from './physics'
 
-const pink=0xff469d,blue=0x425ada,ice=0x42faff,navy=0x17124e,gold=0xffaa25,white=0xfffaff
+const blue=0x425ada,ice=0x42faff,navy=0x17124e,gold=0xffaa25,white=0xfffaff
 const pi=Math.PI
-export function buildWorld(){
+export function buildWorld(theme){
+  const accent=theme.accent
   const root=new T.Group(),materials=new Map()
   const sphere=new T.SphereGeometry(1,24,16)
   function group(p,x,y,z){
@@ -62,18 +65,13 @@ export function buildWorld(){
   const surface=document.createElement('canvas')
   surface.width=1024;surface.height=1792
   const paint=surface.getContext('2d')
-  const base=paint.createLinearGradient(0,0,0,1792)
-  base.addColorStop(0,'#101749');base.addColorStop(.38,'#145ba3');base.addColorStop(.75,'#123f82');base.addColorStop(1,'#0b1646')
-  paint.fillStyle=base;paint.fillRect(0,0,1024,1792)
   paint.scale(102.4,102.4)
+  const finish=theme.layout
+  paintFinish(paint,theme)
   function pool(x,z,r,color){
     const grad=paint.createRadialGradient(x,z,0,x,z,r)
     grad.addColorStop(0,color);grad.addColorStop(1,'transparent')
     paint.fillStyle=grad;paint.fillRect(x-r,z-r,2*r,2*r)
-  }
-  for(let i=1;i<380;i++){
-    paint.fillStyle=i%4?'#dfeaff77':'#aaffffbb'
-    paint.beginPath();paint.arc((i*3.82)%10,(i*i*.374)%17.2,.004+.009*(i%3),0,2*pi);paint.fill()
   }
   // Bake the reflected light and contact shadow into the lacquer once.
   const innerRadius=10*backRail[0][0]-5
@@ -114,62 +112,20 @@ export function buildWorld(){
     }
   }
   pool(7.04,7.9,1.2,'#ff17bb')
-  pool(4.44,12.36,2.3,'#008cfa')
+
   for(const x of [2.47,6.41])pool(x,15.4,1.45,'#db359c99')
-  // Printed orbital guides and inset lamps on the lacquered deck.
-  function arc(x,z,r,start,end,w,color){
-    paint.strokeStyle=color;paint.lineWidth=w
-    paint.beginPath();paint.arc(x,z,r,start,end);paint.stroke()
-  }
-  for(const d of [-1,1]){
-    paint.save()
-    paint.translate(4.44,0);paint.scale(d,1)
-    for(const r of [2,2.13,2.58])arc(0,12.36,r,-1.17,.96,.025,'#08155c77')
-    for(let i=0;i<9;i++){
-      const a=-1.04+i*.22,x=2.35*Math.cos(a),z=12.36+2.35*Math.sin(a)
-      arc(x,z,.102,0,2*pi,.016,'#65cdfa')
-      arc(x,z,.037,0,2*pi,.054,i%3?'#318fdc':'#ffcc51')
-    }
-    for(let i=0;i<17;i++){
-      const a=i*.111-1.36
-      arc(0,16.28,.78,pi+a,pi+a+.056,.16,'#41e4ff')
-    }
-    for(const x of [3.44,3.84]){
-      paint.fillStyle='#6dfeff99';paint.fillRect(x,9.2,.021,4.06)
-    }
-    for(let i=0;i<9;i++){
-      const z=9.6+i*.433
-      arc(3.65,z,.105,0,2*pi,.022,'#a2fbff')
-      arc(3.65,z,.052,0,2*pi,.045,i%3?'#00caff':'#ffd84e')
-    }
-    paint.restore()
-  }
-  for(let i=0;i<6;i++){
-    const x=6.84-i*.306,z=8.81+i*.56
-    pool(x,z,.32,'#ff72bf')
-    arc(x,z,.112,0,2*pi,.028,'#ffcee9')
-  }
-  for(const [x,z,label] of [[2.65,4.69,'2×'],[4.44,14.44,'A S T R O']]){
-    paint.textAlign='center';paint.font='800 .21px Orbitron,system-ui'
-    paint.fillStyle='#b0eeff';paint.fillText(label,x,z)
-  }
+  const updateLights=createPlayfield(root,paint,finish,theme)
   const deckMap=new T.CanvasTexture(surface)
   deckMap.anisotropy=8
   deckMap.colorSpace=T.SRGBColorSpace
   const {position,uv}=deck.geometry.attributes
   for(let i=0;i<position.count;i++)uv.setXY(i,position.getX(i)/10,1-position.getZ(i)/17.5)
-  deck.material=new T.MeshStandardMaterial({map:deckMap,roughness:.58})
-  for(const x of [0,8.88]){
-    const side=x? -1:1
-    for(const [u,z] of [[.14,11.5],[.14,13.25],[.275,14.1]]){
-      shade(x+side*u*10,z,.57)
-    }
-  }
+  deck.material=new T.MeshStandardMaterial({map:deckMap,roughness:.86,metalness:.12})
   // A continuous U-shaped extrusion keeps the rails straight through the lanes
   // and concentric with the ball path through the launch bend.
   const alloy=new T.MeshStandardMaterial({color:0x91a3d9,roughness:.4,metalness:.46})
-  const railBlue=mat(0x222e73)
-  const lightStrip=mat(0x69edff,true)
+  const railBlue=mat(theme.trim)
+  const lightStrip=mat(theme.rail,true)
   const channel=mat(0x151850)
   function railLayer(radius,end,width,base,top,round,finish){
     const path=new T.Shape()
@@ -221,6 +177,7 @@ export function buildWorld(){
         const [u,v]=posts[(j+1)%3]
         return Math.atan2(u-x,z-v)
       })
+      for(const [u,z] of posts)shade(x0+side*u,z,.52)
       function outline(radius){
         const points=[]
         posts.forEach(([x,z],j)=>{
@@ -242,7 +199,7 @@ export function buildWorld(){
       const edge=slab(outline(.211),.012,ice,.205)
       edge.material=mat(ice,true)
       slab(outline(.174),.075,navy,.262)
-      const cap=slab(outline(.161),.066,pink,.375)
+      const cap=slab(outline(.161),.066,accent,.375)
       for(const band of [rubber,edge]){
         const geom=band.geometry
         const bent=geom.attributes.position.clone()
@@ -341,24 +298,6 @@ export function buildWorld(){
       }
     }
   }
-  for(const r of [1.32,1.41,1.7])ring(root,4.44,.003,12.36,r,.014,0x368ade)
-  for(let i=0;i<36;i++){
-    const a=i*pi/18
-    drum(root,4.44+1.55*Math.cos(a),.005,12.36+1.55*Math.sin(a),.043,.01,i%3?0x449ded:ice,true)
-  }
-  drum(root,4.44,.002,12.36,1.26,.01,0x232365)
-  const logo=group(root,4.44,.04,12.36)
-  orb(logo,0,0,0,.56,gold,.04)
-  // Tuck the far half of the orbit behind the planet on the badge.
-  const orbit=ring(logo,0,.012,0,.92,.062,pink)
-  orbit.scale.set(1,.32,.1)
-  orbit.rotation.x-=.12
-  logo.rotation.y=.38
-  const lights=[]
-  for(let i=0;i<3;i++){
-    const z=9.3+i*.51
-    lights.push(pipe(root,[[3.96,.025,z+.23],[4.44,.025,z],[4.92,.025,z+.23]],.052,ice,true))
-  }
   // Enamel pivot medallions with a single rolled silver edge.
   const bezel=new T.MeshStandardMaterial({color:0xd4eaff,metalness:.42,roughness:.22})
   const enamel=new T.MeshStandardMaterial({color:0x16278e,roughness:.21})
@@ -395,7 +334,7 @@ export function buildWorld(){
       mesh(o,geo,mat(color),0,base,0)
     }
     layer(.036,-.129,.385,.025,white)
-    layer(0,-.074,.195,.026,pink)
+    layer(0,-.074,.195,.026,accent)
     pivotCap(o)
     const under=shade(0,0,.48)
     o.add(under)
@@ -404,7 +343,9 @@ export function buildWorld(){
     return o
   })
   // The front of the helix follows the striker. Its rear seat stays fixed.
-  const striker=group(root,9.44,.28,14.86)
+  // Clear the cabinet with the full grip radius, including spring rebound.
+  const shaftY=.38
+  const striker=group(root,9.44,shaftY,14.86)
   const steel=new T.MeshStandardMaterial({color:0xd2e0ff,metalness:.72,roughness:.28})
   // Player end: the lockdown bar stops at the shooter lane.
   const cabinet=group(root,0,0,17.2)
@@ -424,20 +365,10 @@ export function buildWorld(){
     drum(cabinet,x,.428,-.02,.059,.019,white)
     trim(x,.439,-.02,.078,.006,.018,.003,navy)
   }
-  for(const side of [-1,1]){
-    for(let i=0;i<6;i++){
-      trim(4.44+side*(2.64+i*.16),.329,.026,.063,.012,.275,.006,navy).rotation.y=side*.35
-    }
-    trim(4.44+side*1.49,.329,.025,1.72,.009,.027,.004,railBlue)
-  }
-  // A miniature version of the center playfield planet, inlaid in the bar.
-  const badge=group(cabinet,4.44,.335,.025)
-  orb(badge,0,0,0,.456,navy,.044,.253)
-  orb(badge,0,.045,0,.149,gold,.026,.149)
-  const badgeRing=ring(badge,0,.067,0,.277,.023,pink)
-  badgeRing.scale.y=.25
-  badgeRing.rotation.order='YXZ'
-  badgeRing.rotation.y=.32
+  // Repeat the flipper medallion on the lockdown bar.
+  const crest=group(cabinet,4.44,-.012,.025)
+  crest.scale.setScalar(1.18)
+  pivotCap(crest)
   trim(9.44,-.095,-.19,.82,.18,.42,.066,navy)
   trim(4.44,.002,-.411,1.55,.024,.32,.012,0x080524)
   function collar(parent,z,r,length,finish,round=.018){
@@ -455,7 +386,7 @@ export function buildWorld(){
   }
   collar(striker,-.02,.247,.18,navy,.043)
   collar(striker,.1,.275,.108,steel,.032)
-  collar(striker,.18,.252,.074,pink,.025)
+  collar(striker,.18,.252,.074,accent,.025)
   collar(striker,1.205,.077,2.22,steel)
   // Revolve a curved grip around the plunger shaft. The white insert sits
   // just inside the rolled lip so the seam stays clean at grazing angles.
@@ -476,18 +407,18 @@ export function buildWorld(){
   grip.lineTo(.253,2.53)
   grip.quadraticCurveTo(.244,2.53,.244,2.52)
   grip.lineTo(0,2.52)
-  turnedGrip(grip,pink)
+  turnedGrip(grip,accent)
   const insert=new T.Path()
   insert.moveTo(.245,2.52)
   insert.quadraticCurveTo(.245,2.548,.216,2.548)
   insert.quadraticCurveTo(.108,2.556,0,2.556)
   turnedGrip(insert,white)
-  const socket=group(root,9.44,.28,16.81)
+  const socket=group(root,9.44,shaftY,16.81)
   collar(socket,-.112,.256,.058,steel)
   collar(socket,0,.302,.18,blue,.046)
   collar(socket,.085,.242,.048,steel)
   collar(socket,.109,.156,.047,navy)
-  const coil=group(root,9.44,.28,15.07)
+  const coil=group(root,9.44,shaftY,15.07)
   const turns=Array.from({length:145},(_,j)=>{
     const a=j*Math.PI/9
     return new T.Vector3(.184*Math.cos(a),.184*Math.sin(a),1.63*j/144)
@@ -536,7 +467,7 @@ export function buildWorld(){
       mesh(strike,new T.CylinderGeometry(.041,.041,.425,16),chrome,side*.55,-.21,0)
     }
     ring(o,0,.56,0,.517,.042,navy,false)
-    mesh(o,capGeo,mat(pink),0,0,0)
+    mesh(o,capGeo,mat(accent),0,0,0)
     const halo=ring(o,0,.688,0,.652,.027,0xffc6e6)
     ring(o,0,.812,0,.42,.022,white,false)
     drum(o,0,.824,0,.392,.018,0xb12787)
@@ -595,7 +526,7 @@ export function buildWorld(){
       }`
   })
   mesh(root,new T.TubeGeometry(path,96,.463,48),glass,0,0,0).renderOrder=2
-  const signal=new T.MeshStandardMaterial({color:pink,emissive:0xff197c,emissiveIntensity:.36,roughness:.32})
+  const signal=new T.MeshStandardMaterial({color:0xff469d,emissive:0xff197c,emissiveIntensity:.36,roughness:.32})
   const up=new T.Vector3(0,1,0)
   function stripe(angle,radius,width,color){
     const pts=Array.from({length:81},(_,i)=>{
@@ -622,7 +553,7 @@ export function buildWorld(){
   for(const sign of [-1,1]){
     const angle=sign===1?-.18:pi+.18
     stripe(angle,.457,.044,navy).material=brushed
-    stripe(angle,.48,.028,pink).material=signal
+    stripe(angle,.48,.028,accent).material=signal
     stripe(angle+sign*.099,.467,.007,0xffd6fb)
   }
   function gasket(t,r,w,finish){
@@ -724,7 +655,11 @@ export function buildWorld(){
   }
   for(let i=0;i<5;i++){
     const [x,,z]=tunnelPoint(.04+i*.14)
-    shade(x,z,.69)
+    const cast=shade(x,z,.85)
+    if(finish==='pearl'){
+      cast.material=shadowMat.clone()
+      cast.material.opacity=.32
+    }
   }
   // The greeter sits outside the live rail.
   const greeter=createGreeter()
@@ -764,6 +699,7 @@ export function buildWorld(){
   let moonLights=0
   let greetingGame,greetingStart,lastWave
   function update(g,time,camera,started=true){
+    updateLights(g,time,started)
     if(!started||g!==greetingGame){
       greetingGame=g
       greetingStart=time
@@ -780,7 +716,7 @@ export function buildWorld(){
     striker.position.z=14.86+g.pull
     coil.position.z=15.07+g.pull
     wire.morphTargetInfluences[0]=g.pull
-    gauge.forEach((tick,i)=>tick.material=mat(g.pull*10>i?(i>7?pink:ice):blue,true))
+    gauge.forEach((tick,i)=>tick.material=mat(g.pull*10>i?(i>7?accent:ice):blue,true))
     moveBall(g.x*10,g.phase==='tube'?g.height:.28,g.y*10,g.phase==='ready'&&!g.pull)
     // Let a drained ball disappear under the apron before the physics reset.
     if(g.phase==='live')ball.position.y-=.64*T.MathUtils.smoothstep(g.y,1.646,1.69)
@@ -799,7 +735,6 @@ export function buildWorld(){
     paddles.forEach((o,i)=>o.rotation.y=(i?1:-1)*g.angles[i])
     aliens.forEach(({seatShadow,alien,halo,lens,strike,skirt},i)=>{
       const active=g.lights&(1<<i)
-      lights[i].material=mat(active?gold:0x4487cf,true)
       const age=.24-g.flash[i]
       const snap=Math.min(1,age/.03)*(1-T.MathUtils.smoothstep(age,.045,.12))
       const hit=Math.sin(g.flash[i]*pi/.24)

@@ -76,6 +76,9 @@ function height(x,z,color){
   const slope=smoothstep(distance,.77,1.88+.34*relief+.28*dx)
   const rise=(1-slope)*smoothstep(x,10.08,10.78)
   h+=rise*(lookout.y-h)
+  // Ease the crater rim below the extended grip and blend back into the slope.
+  const gripDistance=Math.hypot(x-9.44,z-T.MathUtils.clamp(z,17.1,18.42))
+  h-=Math.max(0,h+.32)*(1-smoothstep(gripDistance,.54,1.24))
   if(color){
     for(const [cx,cz] of clusters){
       const d=(x-cx)**2+(z-cz)**2

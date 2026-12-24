@@ -1,5 +1,7 @@
+import {themeProgress} from './game/themes'
+import {mountPicker} from './themePicker'
 import {createRoot} from 'react-dom/client'
-import {useEffect,useMemo,useRef} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
 import {Canvas,useFrame} from '@react-three/fiber'
 import {createSplashes} from './game/splashes'
 import {createCameraRig} from './game/camera'
@@ -10,41 +12,123 @@ import {buildWorld} from './game/world'
 const $=s=>document.querySelector(s)
 const canvas=$('#game')
 import {createSound} from './game/audio'
+let storage
+try{storage=window.localStorage}catch{}
+const progress=themeProgress(storage)
 let g,audio,previewing=false
+let countedWakes=0,earned=[],unlockTimer
 function restart(){
+  countedWakes=0
+  earned=[]
+  clearTimeout(unlockTimer)
+  $('#unlock').hidden=true
   g?.dispose()
   g=createGame(audio.play)
 }
-function init(){
+function init(setTheme){
+const helpCard=$('#helpCard')
+const openHelp=$('#openHelp')
+function showHelp(visible){
+  helpCard.hidden=!visible
+  openHelp.setAttribute('aria-expanded',String(visible))
+}
+openHelp.onclick=e=>{
+  showHelp(helpCard.hidden)
+  if(e.detail)openHelp.blur()
+}
+$('#closeHelp').onclick=()=>showHelp(false)
+const panel=$('#themePanel')
+const palette=$('#chooseTheme')
+const refreshThemes=mountPicker(progress,t=>{
+  audio.setTempo(t.tempo)
+  if(panel.open)setTheme(t)
+})
+audio.setTempo(progress.selected.tempo)
+let resumeGame=false
+palette.onclick=()=>{
+  resumeGame=!g.paused&&g.phase!=='over'
+  if(resumeGame)pause()
+  refreshThemes()
+  panel.showModal()
+  $('#swatches [aria-pressed=true]').focus()
+}
+$('#closeThemes').onclick=()=>panel.close()
+panel.onclick=e=>{
+  if(e.target!==panel)return
+  const rect=panel.getBoundingClientRect()
+  if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)panel.close()
+}
+panel.onclose=()=>{
+  if(resumeGame&&g.paused)pause()
+  resumeGame=false
+  palette.blur()
+}
 const buttons=[...document.querySelectorAll('footer button')]
 const mute=$('#mute')
 const music=$('#music')
+const radio=$('#radio')
+const track=$('#track')
 const preview=$('#preview')
+function station(){
+  if(track.textContent!==audio.track.name)track.textContent=audio.track.name
+}
+station()
+function skipSong(step){
+  audio.skip(step)
+  if(!$('#intro').hidden&&!previewing)preview.click()
+  station()
+}
+for(const [id,step] of [['#prevSong',-1],['#nextSong',1]]){
+  const button=$(id)
+  button.disabled=false
+  button.onclick=e=>{
+    skipSong(step)
+    if(e.detail)button.blur()
+  }
+}
 previewing=false
 preview.disabled=false
 preview.onclick=()=>{
   audio.unlock()
+  if(!previewing&&music.getAttribute('aria-pressed')==='true')toggleMusic()
   previewing=!previewing
   preview.textContent=previewing?'♫ Stop preview':'♫ Preview music'
 }
-function toggleMusic(){
-  audio.unlock()
-  const muted=audio.muteMusic()
+function showMusicMute(muted){
   music.setAttribute('aria-label',muted?'Unmute music':'Mute music')
   music.setAttribute('aria-pressed',String(muted))
 }
-music.onclick=toggleMusic
-const pauseButton=$('#pause')
+showMusicMute(audio.musicMuted)
+function toggleMusic(){
+  audio.unlock()
+  showMusicMute(audio.muteMusic())
+}
+music.onclick=e=>{
+  toggleMusic()
+  if(e.detail)music.blur()
+}
 const start=$('#start')
 start.disabled=false
 start.textContent='Play'
-function begin(){
-  audio.unlock()
+function showBoard(){
+  setTheme(progress.selected)
+  panel.append($('#themes'))
   $('#intro').hidden=true
+  preview.hidden=true
+  track.replaceWith(music)
+  music.append(track)
+  mute.before(radio)
   $('#hud').hidden=false
   start.blur()
 }
+function begin(){
+  audio.unlock()
+  showBoard()
+}
 start.onclick=begin
+// Retain the title screen for future level selection.
+if(new URLSearchParams(location.search).get('intro')==='1')$('#intro').hidden=false
+else showBoard()
 $('#replay').onclick=restart
 let best=0
 try{best=Number(localStorage.getItem('astro-pinball-best'))||0}catch{}
@@ -58,6 +142,7 @@ function showResult(){
   $('#round').textContent=over?'FINAL SCORE':'CURRENT SCORE'
   $('#total').textContent=g.score.toLocaleString('en-US')
   $('#replay').hidden=!over
+  $('#earned').textContent=over&&earned.length?'Unlocked · '+earned.join(' · '):''
   if(over){
     const record=g.score>best
     if(record){
@@ -69,20 +154,23 @@ function showResult(){
     $('#best').textContent=g.banked?'Bonus launch earned':'Get ready to launch'
   }
 }
-pauseButton.onclick=pause
-function toggleMute(){
-  audio.unlock()
-  const muted=audio.mute()
-  mute.setAttribute('aria-label',muted?'Unmute effects':'Mute effects')
+function showMasterMute(muted){
+  mute.setAttribute('aria-label',muted?'Unmute all audio':'Mute all audio')
   mute.setAttribute('aria-pressed',String(muted))
 }
+showMasterMute(audio.masterMuted)
 mute.onclick=toggleMute
+function toggleMute(){
+  audio.unlock()
+  showMasterMute(audio.mute())
+}
 function pause(){
   g.cancel()
   g.paused=!g.paused
   g.keys.fill(false)
 }
 function pointer(e,flip){
+  showHelp(false)
   e.preventDefault()
   audio.unlock()
   if(g.phase==='over')return restart()
@@ -115,8 +203,13 @@ function pointer(e,flip){
 }
 buttons.forEach((b,i)=>b.onpointerdown=e=>pointer(e,i%2===0?undefined:i===1?0:1))
 function key(e){
+  if(panel.open)return
   const down=e.type==='keydown'
-  if(e.target===preview&&['Enter','Space'].includes(e.code))return
+  if(e.target.closest?.('#swatches, #chooseTheme, #radio, #help')&&['Enter','Space'].includes(e.code))return
+  if(['BracketLeft','BracketRight'].includes(e.code)){
+    if(down&&!e.repeat&&g.phase!=='over')skipSong(e.code==='BracketLeft'?-1:1)
+    return
+  }
   if(!$('#intro').hidden){
     if(!down||e.repeat||!['Space','Enter'].includes(e.code))return
     e.preventDefault()
@@ -136,6 +229,7 @@ function key(e){
     return
   }
   const i=['ArrowLeft','ArrowRight','KeyA','KeyD'].indexOf(e.code)
+  if(down&&(i>=0||e.code==='Space'||e.code==='Escape'))showHelp(false)
   if(i>=0)g.keys[i%2]=down
   if(e.code==='Space'){
     e.preventDefault()
@@ -151,7 +245,11 @@ function key(e){
   if(e.code==='KeyR')restart()
 }
 window.onkeydown=window.onkeyup=key
+document.onvisibilitychange=()=>{
+  if(document.hidden)audio.update({phase:'silent'})
+}
 window.onblur=()=>{
+  if(panel.open&&g.phase!=='ready')resumeGame=false
   g.cancel()
   g.keys.fill(false)
   if(['live','launch','tube'].includes(g.phase))g.paused=true
@@ -160,10 +258,21 @@ window.onblur=()=>{
 canvas.onpointerdown=e=>pointer(e,g.phase==='ready'?undefined:Number(e.clientX>innerWidth/2))
 let previous=''
 function hud(){
-  const label=g.phase==='over'?'Play again':g.paused?'Resume':g.charging?'Release '+Math.round(g.pull*100)+'%':g.phase==='ready'?'Launch':'Pause'
+  station()
+  const label=g.phase==='over'?'Play again':g.paused?'Resume':g.charging?'Release '+Math.round(g.pull*100)+'%':g.phase==='ready'?'Launch':''
   const stats=(g.extra?'Extra ball':'Ball '+g.ballNumber+'/3')+' • Aliens '+[1,2,4].filter(i=>g.lights&i).length+'/3 • '+g.mult+'×'
   const id=[stats,label,g.score,g.phase,g.banked].join("|")
   if(previous!==id){
+    const unlocked=progress.record(g.score,g.wakes-countedWakes)
+    countedWakes=g.wakes
+    if(unlocked.length){
+      const names=unlocked.map(t=>t.name)
+      earned.push(...names)
+      $('#unlock').textContent='Theme unlocked · '+names.join(' · ')
+      $('#unlock').hidden=false
+      clearTimeout(unlockTimer)
+      unlockTimer=setTimeout(()=>$('#unlock').hidden=true,2800)
+    }
     showResult()
     const next=nextExtraBall(g.score)
     $('#bonus').hidden=!g.banked&&(g.phase!=='ready'||!next)
@@ -171,12 +280,9 @@ function hud(){
     $('strong').textContent=String(g.score).padStart(7,'0')
     $('#stats').textContent=stats
     $('footer p').textContent=g.phase==='over'?'Game over':g.paused?'Paused':g.charging?'Release to shoot':g.lights===7?'Shoot the pink tube!':''
-    pauseButton.hidden=g.phase==='over'
-    pauseButton.setAttribute('aria-label',g.paused?'Resume':'Pause')
-    pauseButton.title=(g.paused?'Resume':'Pause')+' (P)'
     buttons[0].textContent=buttons[2].textContent=label
-    buttons[0].hidden=g.paused||label==='Pause'
-    buttons[2].style.visibility=g.paused||label==='Pause'?'hidden':'visible'
+    buttons[0].hidden=!label
+    buttons[2].style.visibility=label?'visible':'hidden'
     previous=id
   }
 }
@@ -184,26 +290,45 @@ function hud(){
   return hud
 }
 function Stage(){
-  const world=useMemo(buildWorld,[])
+  const [theme,setTheme]=useState(progress.selected)
+  const world=useMemo(()=>buildWorld(theme),[theme])
+  useEffect(()=>{
+    const card=$('#helpCard')
+    for(const key of ['accent','rail']){
+      card.style.setProperty('--'+key,'#'+theme[key].toString(16).padStart(6,'0'))
+    }
+  },[theme])
+  useEffect(()=>()=>world.dispose(),[world])
   const hud=useRef(null)
   const time=useRef(0)
   const splashes=useMemo(()=>createSplashes($("#splashes")),[])
   const frame=useMemo(createCameraRig,[])
   useEffect(()=>{
-    audio=createSound()
+    audio=createSound(storage)
     restart()
-    hud.current=init()
+    hud.current=init(setTheme)
+    const gestures=new AbortController()
+    function tryPlayback(){
+      if(!audio.running)audio.unlock()
+      if(audio.running)gestures.abort()
+    }
+    for(const event of ['pointerdown','pointerup','click','keydown']){
+      window.addEventListener(event,tryPlayback,{capture:true,signal:gestures.signal})
+    }
+    if($('#intro').hidden&&!audio.masterMuted&&!audio.musicMuted)tryPlayback()
     document.querySelectorAll('footer button').forEach(b=>b.disabled=false)
     return ()=>{
+      gestures.abort()
+      document.onvisibilitychange=null
       window.onkeydown=window.onkeyup=window.onblur=canvas.onpointerdown=null
       document.querySelectorAll('footer button').forEach(b=>{b.onclick=b.onpointerdown=b.onlostpointercapture=null})
-      $('#music').onclick=$('#preview').onclick=$('#replay').onclick=$('#start').onclick=$('#pause').onclick=$('#mute').onclick=null
+      $('#prevSong').onclick=$('#nextSong').onclick=$('#music').onclick=$('#preview').onclick=$('#replay').onclick=$('#start').onclick=$('#mute').onclick=null
       audio.dispose()
-      world.dispose()
+      clearTimeout(unlockTimer)
       g.dispose()
       g=null
     }
-  },[world])
+  },[])
   useFrame(({camera,size},delta)=>{
     if(!g)return
     const dt=Math.min(delta,.1)
