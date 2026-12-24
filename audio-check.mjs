@@ -37,27 +37,56 @@ try {
         rms:Math.sqrt(sample.reduce((sum,v)=>sum+v*v,0)/sample.length)
       }
     }
-    // Render a full rotation faster than wall time, with an eight-second pause.
+    // Play past the old four-minute cutoff, then exercise manual skips.
     const {createMusic}=await import('/src/game/music.js')
     const radio=new OfflineAudioContext(1,260*8000,8000)
+    // Record the actual Web Audio source windows, including canceled skips.
+    const windows=[]
+    const createSource=radio.createBufferSource.bind(radio)
+    radio.createBufferSource=()=>{
+      const source=createSource()
+      const window={end:Infinity}
+      windows.push(window)
+      const start=source.start.bind(source),stop=source.stop.bind(source)
+      source.start=t=>{window.start=t;start(t)}
+      source.stop=t=>{window.end=t;stop(t)}
+      return source
+    }
     const station=createMusic(radio,radio.destination)
     const live={phase:'live'}
     station.update(live)
-    const stops=[120,128,247,248,252,254,254.16,254.32,254.48,256].map(t=>radio.suspend(t))
+    const stops=[120,128,247,248,252,254,254.16,254.32,254.48,254.96,256].map(t=>radio.suspend(t))
     const rendered=radio.startRendering()
-    for(const [i,title] of ['Moonrise','Moonrise','Moonrise','Neon Run','Drift','Moonrise','Neon Run','Moonrise','Drift','Moonrise'].entries()){
+    for(const [i,title] of ['Moonrise','Moonrise','Moonrise','Moonrise','Neon Run','Drift','Moonrise','Drift','Neon Run','Drift','Moonrise'].entries()){
       await stops[i]
       station.update(i===0?{...live,paused:true}:live)
+      if(i===3&&windows.length!==3)throw Error('Moonrise restarted automatically')
       if(i>=4)station.change(i===7||i===8?-1:1)
       if(station.track.name!==title)throw Error('Unexpected track at '+radio.currentTime)
       await radio.resume()
     }
     const samples=(await rendered).getChannelData(0)
+    let previousEnd=0
+    for(let i=0;i<windows.length;i+=3){
+      const {start,end}=windows[i]
+      if(windows.slice(i,i+3).some(w=>w.start!==start||w.end!==end))throw Error('Layers out of sync')
+      if(end<=start)continue
+      if(start<previousEnd)throw Error('Two songs playing at '+start)
+      if(previousEnd&&Math.abs(samples[Math.round(start*8000)])>.0001)throw Error('Transition did not reach silence at '+start)
+      previousEnd=end
+    }
     for(let t=247;t<260;t+=.125){
       const chunk=samples.subarray(t*8000,(t+.125)*8000)
       const peak=chunk.reduce((m,v)=>Math.max(m,Math.abs(v)),0)
-      if(!(peak>.0001&&peak<1))throw Error('Invalid crossfade level at '+t)
+      if(!(peak>.0001&&peak<1))throw Error('Invalid transition level at '+t)
     }
+    // Isolate the game-over jingle from the fade-to-silence measurements.
+    const replay=new OfflineAudioContext(1,8000,8000)
+    const music=createMusic(replay,replay.destination)
+    music.change(1)
+    music.update({phase:'over'})
+    music.update({phase:'ready'})
+    if(music.track.name!=='Neon Run')throw Error('Replay reset the selected song')
     const output={}
     for(const mode of ['rolling','silent','musicOff','restored','intro','live','lit','paused','between','over','burst']){
       output[mode]=await render(mode)

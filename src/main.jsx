@@ -1,4 +1,4 @@
-import {themeProgress} from './game/themes'
+import {themes,themeProgress} from './game/themes'
 import {mountPicker} from './themePicker'
 import {createRoot} from 'react-dom/client'
 import {useEffect,useMemo,useRef,useState} from 'react'
@@ -39,13 +39,12 @@ openHelp.onclick=e=>{
 $('#closeHelp').onclick=()=>showHelp(false)
 const panel=$('#themePanel')
 const palette=$('#chooseTheme')
+palette.hidden=$('#themes').hidden=themes.length<2
 const refreshThemes=mountPicker(progress,t=>{
-  audio.setTempo(t.tempo)
   if(panel.open)setTheme(t)
 })
-audio.setTempo(progress.selected.tempo)
 let resumeGame=false
-palette.onclick=()=>{
+if(!palette.hidden)palette.onclick=()=>{
   resumeGame=!g.paused&&g.phase!=='over'
   if(resumeGame)pause()
   refreshThemes()
@@ -256,8 +255,41 @@ window.onblur=()=>{
   audio.update({phase:'silent'})
 }
 canvas.onpointerdown=e=>pointer(e,g.phase==='ready'?undefined:Number(e.clientX>innerWidth/2))
+const scoreDisplay=$('header strong')
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)')
+let chase
+let displayed=-1,target=0,from=0,changed=0
+function updateScore(time){
+  if(target!==g.score){
+    if(g.score<target)chase?.cancel()
+    else if(!reducedMotion.matches&&chase?.playState!=='running'){
+      // Step between sockets so the bright bulbs stay aligned around the corners.
+      chase=$('#score-chase').animate([
+        {strokeDashoffset:'0',opacity:1,easing:'steps(40)'},
+        {strokeDashoffset:'-40',opacity:1}
+      ],{duration:780,composite:"add"})
+    }
+    from=g.score<target?g.score:Math.max(0,displayed)
+    target=g.score
+    changed=time
+  }
+  const remaining=reducedMotion.matches?0:Math.max(0,1-(time-changed)/.22)
+  const value=target-Math.round((target-from)*remaining**3)
+  if(value===displayed)return
+  displayed=value
+  const digits=String(value).padStart(7,'0')
+  // Keep each digit in its own slot so narrow ones don't shift the score.
+  if(scoreDisplay.childElementCount!==digits.length){
+    scoreDisplay.replaceChildren(...Array.from(digits,()=>document.createElement('span')))
+  }
+  for(const [i,digit] of Array.from(digits).entries()){
+    const slot=scoreDisplay.children[i]
+    if(slot.textContent!==digit)slot.textContent=digit
+  }
+}
 let previous=''
-function hud(){
+function hud(time){
+  updateScore(time)
   station()
   const label=g.phase==='over'?'Play again':g.paused?'Resume':g.charging?'Release '+Math.round(g.pull*100)+'%':g.phase==='ready'?'Launch':''
   const stats=(g.extra?'Extra ball':'Ball '+g.ballNumber+'/3')+' • Aliens '+[1,2,4].filter(i=>g.lights&i).length+'/3 • '+g.mult+'×'
@@ -277,7 +309,6 @@ function hud(){
     const next=nextExtraBall(g.score)
     $('#bonus').hidden=!g.banked&&(g.phase!=='ready'||!next)
     $('#bonus').textContent=g.banked?'Extra balls banked · '+g.banked:next?'Extra ball at '+next.toLocaleString('en-US'):''
-    $('strong').textContent=String(g.score).padStart(7,'0')
     $('#stats').textContent=stats
     $('footer p').textContent=g.phase==='over'?'Game over':g.paused?'Paused':g.charging?'Release to shoot':g.lights===7?'Shoot the pink tube!':''
     buttons[0].textContent=buttons[2].textContent=label
@@ -294,9 +325,8 @@ function Stage(){
   const world=useMemo(()=>buildWorld(theme),[theme])
   useEffect(()=>{
     const card=$('#helpCard')
-    for(const key of ['accent','rail']){
-      card.style.setProperty('--'+key,'#'+theme[key].toString(16).padStart(6,'0'))
-    }
+    card.style.setProperty('--accent','#ff3979')
+    card.style.setProperty('--rail','#'+theme.rail.toString(16).padStart(6,'0'))
   },[theme])
   useEffect(()=>()=>world.dispose(),[world])
   const hud=useRef(null)
@@ -307,6 +337,16 @@ function Stage(){
     audio=createSound(storage)
     restart()
     hud.current=init(setTheme)
+    // Center the 40 bulbs around the frame, including the curved corners.
+    const lights=$('.score-lights')
+    const alignLights=new ResizeObserver(()=>{
+      const rect=lights.querySelector('.socket')
+      const perimeter=rect.getTotalLength()
+      if(!perimeter)return
+      const topRun=rect.getBBox().width/2-parseFloat(getComputedStyle(rect).rx)
+      lights.style.strokeDashoffset=String(.5-topRun*40/perimeter)
+    })
+    alignLights.observe(lights)
     const gestures=new AbortController()
     function tryPlayback(){
       if(!audio.running)audio.unlock()
@@ -318,6 +358,7 @@ function Stage(){
     if($('#intro').hidden&&!audio.masterMuted&&!audio.musicMuted)tryPlayback()
     document.querySelectorAll('footer button').forEach(b=>b.disabled=false)
     return ()=>{
+      alignLights.disconnect()
       gestures.abort()
       document.onvisibilitychange=null
       window.onkeydown=window.onkeyup=window.onblur=canvas.onpointerdown=null
@@ -338,7 +379,7 @@ function Stage(){
     frame(camera,size.width/size.height,g,$("#intro").hidden?dt:0)
     world.update(g,time.current,camera,$("#intro").hidden)
     splashes(camera,size,g)
-    hud.current()
+    hud.current(time.current)
   })
   return <>
     <color attach="background" args={['#123998']}/>

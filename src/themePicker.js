@@ -1,7 +1,10 @@
+import {paintMoon} from './game/moonDisplay'
+import {haloCenter} from './game/haloMark'
 import {themes} from './game/themes'
 import {paintFinish} from './game/finishes'
 
 export function mountPicker(progress,onSelect){
+  if(themes.length<2)return
   const tray=document.querySelector('#swatches')
   const label=document.querySelector('#themeName')
   const hint=document.querySelector('#themeHint')
@@ -15,9 +18,13 @@ export function mountPicker(progress,onSelect){
     const canvas=document.createElement('canvas')
     canvas.width=200;canvas.height=176
     const c=canvas.getContext('2d')
-    c.scale(38,38);c.translate(-1.81,-10.04)
+    c.translate(100,88);c.scale(32,32);c.translate(-4.44,-11.8)
     paintFinish(c,t)
-    b.append(canvas)
+    if(t.id==='cosmic-circuit'){
+      c.translate(haloCenter.x,haloCenter.y);c.scale(1.3,1.3)
+      paintMoon(c)
+    }
+    b.append(canvas,t.name)
     b.onfocus=b.onmouseenter=()=>describe(t)
     b.onclick=()=>{
       if(progress.choose(t)){

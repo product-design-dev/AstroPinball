@@ -1,3 +1,4 @@
+import {sleepGlyph} from './sleepGlyph'
 import {MarchingCubes} from 'three/addons/objects/MarchingCubes.js'
 import * as T from 'three'
 
@@ -76,7 +77,7 @@ export function createAlien(index){
   face.rotation.x=jelly ? -.105 : pink ? -.27 : -.15
   const skin=[0xff94c2,0x8d8aff,0xff9722][index]
   const shade=[0xce327a,0x7462dd,0xff641b][index]
-  const accent=[0x6ef4f0,0xff85ca,0xff6639][index]
+  const accent=[0xb699ff,0xff85ca,0xff6639][index]
   const {add,oval,line,makeEye,materials}=characterParts()
   // Revolve the jelly bell from the tucked underside to the rounded crown.
   function jellyBell(){
@@ -527,19 +528,7 @@ export function createMoon(){
     return eye
   })
   // A small trail of rounded, camera-facing Zs on each exhale.
-  const glyph=new T.Shape()
-  glyph.moveTo(-.38,.49)
-  glyph.lineTo(.36,.49)
-  glyph.quadraticCurveTo(.57,.48,.43,.29)
-  glyph.lineTo(-.17,-.26)
-  glyph.lineTo(.38,-.26)
-  glyph.bezierCurveTo(.53,-.26,.53,-.49,.38,-.49)
-  glyph.lineTo(-.36,-.49)
-  glyph.quadraticCurveTo(-.57,-.48,-.43,-.29)
-  glyph.lineTo(.17,.26)
-  glyph.lineTo(-.38,.26)
-  glyph.bezierCurveTo(-.53,.26,-.53,.49,-.38,.49)
-  const geometry=new T.ShapeGeometry(glyph)
+  const geometry=sleepGlyph()
   const snores=Array.from({length:3},()=>{
     const z=new T.Mesh(geometry,new T.MeshBasicMaterial({color:0xfffaff,transparent:true,depthWrite:false}))
     root.add(z)
@@ -629,10 +618,10 @@ export function createPlanet(){
   orbit.material=stripe.material
   function animate(time,hit,ballX,mult,elevation){
     const active=mult===2
-    belt.material.color.setHex(active?0x20dcef:0xff338d)
+    belt.material.color.setHex(active?0x996aff:0xff338d)
     belt.material.emissive.copy(belt.material.color)
     belt.material.emissiveIntensity=.12+hit
-    stripe.material.color.setHex(active?0xc6ffff:0xffb1dd)
+    stripe.material.color.setHex(active?0xf3eaff:0xffb1dd)
     belt.rotation.z=.36+.045*Math.sin(time*1.6)+hit*.24
     face.rotation.x=-Math.max(.66,elevation)
     face.rotation.y=.14+.065*Math.sin(time)+.12*Math.tanh(ballX*.5)

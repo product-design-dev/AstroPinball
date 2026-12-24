@@ -9,34 +9,39 @@ function memory(){
   return {getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)}
 }
 const ids=list=>list.map(t=>t.id)
-test('Retro starts selected and locked themes cannot replace a saved selection',()=>{
+test('only Cosmic Circuit is active and previous selections survive scoring',()=>{
   const storage=memory()
-  const progress=themeProgress(storage)
-  assert.equal(progress.selected.id,'retro')
-  assert.deepEqual(ids(themes.filter(progress.available)),['retro','pearl','solar'])
-  assert.ok(progress.choose(themes.find(t=>t.id==='solar')))
-  assert.equal(progress.choose(themes.find(t=>t.id==='eclipse')),false)
-  assert.equal(themeProgress(storage).selected.id,'solar')
+  assert.deepEqual(ids(themes),['cosmic-circuit'])
+  assert.equal(themeProgress(storage).selected.id,'cosmic-circuit')
+  for(const selected of ['halo','orbit','loop']){
+    storage.setItem('astro-pinball-themes',JSON.stringify({selected,wakes:4}))
+    const progress=themeProgress(storage)
+    assert.equal(progress.selected.id,'cosmic-circuit')
+    progress.record(500,1)
+    assert.deepEqual(JSON.parse(storage.getItem('astro-pinball-themes')),{selected,wakes:5,score:500})
+  }
 })
+// Exercise the unlock rules independently of the current all-access lineup.
+const gated=storage=>themeProgress(storage,[themes[0],{id:'bronze',score:10000},{id:'wake',wakes:5},{id:'silver',score:25000}])
 test('score goals use one game, honor prior bests, and unlock once',()=>{
   const storage=memory()
-  let p=themeProgress(storage)
+  let p=gated(storage)
   assert.deepEqual(p.record(9999,0),[])
   assert.deepEqual(p.record(9999,0),[])
-  assert.deepEqual(ids(p.record(10000,0)),['eclipse'])
-  p=themeProgress(storage)
+  assert.deepEqual(ids(p.record(10000,0)),['bronze'])
+  p=gated(storage)
   assert.deepEqual(p.record(24999,0),[])
-  assert.deepEqual(ids(p.record(25000,0)),['synthwave'])
+  assert.deepEqual(ids(p.record(25000,0)),['silver'])
   assert.deepEqual(p.record(25000,0),[])
   const old=memory()
   old.setItem('astro-pinball-best','27000')
-  assert.ok(themeProgress(old).available(themes.find(t=>t.id==='synthwave')))
+  assert.ok(gated(old).available({score:25000}))
 })
-test('Bubblegum unlocks on the fifth wake across sessions',()=>{
+test('A wake reward unlocks on the fifth wake across sessions',()=>{
   const storage=memory()
-  assert.deepEqual(themeProgress(storage).record(0,4),[])
-  assert.deepEqual(ids(themeProgress(storage).record(0,1)),['bubblegum'])
-  assert.deepEqual(themeProgress(storage).record(0,1),[])
+  assert.deepEqual(gated(storage).record(0,4),[])
+  assert.deepEqual(ids(gated(storage).record(0,1)),['wake'])
+  assert.deepEqual(gated(storage).record(0,1),[])
 })
 test('the third alien wakes the Moon only once while fully lit',()=>{
   for(const lights of [3,7]){
@@ -50,6 +55,6 @@ test('the third alien wakes the Moon only once while fully lit',()=>{
   }
 })
 test('storage restrictions still allow unlocks within a session',()=>{
-  const p=themeProgress()
-  assert.deepEqual(ids(p.record(25000,5)),['eclipse','bubblegum','synthwave'])
+  const p=gated()
+  assert.deepEqual(ids(p.record(25000,5)),['bronze','wake','silver'])
 })

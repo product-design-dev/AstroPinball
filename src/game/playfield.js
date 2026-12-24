@@ -1,76 +1,79 @@
 import * as T from 'three'
-import {bumpers} from './physics.js'
+import {bumpers,walls} from './physics.js'
+
+import {dotRadius,paintFinish,paintSocket,strokeLampTrack,haloWidth} from './finishes.js'
+import {haloAlien} from './haloMark.js'
+import {themes} from './themes.js'
 
 const tau=Math.PI*2
-const cyan='#49faff',pink='#ff469d',gold='#ffd35b',violet='#a88aff'
 
-
-export function createPlayfield(root,c,style='dial',theme){
+export function createPlayfield(root,c,theme=themes[0]){
+  const inlays=paintFinish(c,theme)
   const lamps=[]
-  function circle(x,y,r,fill,edge,width=.018){
-    c.beginPath();c.arc(x,y,r,0,tau)
-    if(fill){c.fillStyle=fill;c.fill()}
-    if(edge){c.lineWidth=width;c.strokeStyle=edge;c.stroke()}
-  }
-  function stroke(points,width,color){
-    c.beginPath()
-    for(const [x,y] of points)c.lineTo(x,y)
-    c.strokeStyle=color;c.lineWidth=width;c.stroke()
-  }
   // Coordinates are in table units, shared by the painted sockets and their lenses.
-  function lamp(x,y,r,color,kind,index){
-    lamps.push({x,y,r,color,kind,index})
-    circle(x,y,r*1.18,'#090d38','#5477c8',.014)
-    circle(x,y,r*.8,['#1679ad','#ac327d','#cf7737','#6456b7'][color])
-    circle(x-r*.19,y-r*.29,r*.2,'#ffffff99')
+  function lamp(x,y,color,kind,index){
+    lamps.push({x,y,r:dotRadius,color,kind,index})
+    paintSocket(c,x,y,color)
   }
   c.save()
   c.lineJoin=c.lineCap='round'
-  const pearl=style==='pearl',sprint=style==='sprint'
-  for(const s of [-1,1]){
-    const x=4.44+s*3.65
-    stroke([[x,9.45],[x,13.15]],.29,'#101536')
-    for(let i=0;i<12;i++)lamp(x,13.1-i*.327,.077,i%4===0?3:0,'side',i)
+
+  // Index each row from the flipper up, keeping the pitch through the bend.
+  const pitch=.327,sideInset=.71,guideInset=.78
+  for(const [,corner,pivot] of walls.slice(0,2)){
+    const dx=pivot[0]-corner[0],dy=pivot[1]-corner[1]
+    const length=Math.hypot(dx,dy)
+    // Put one dot at the intersection of the two parallel inset lines.
+    const x=corner[0]*10+Math.sign(dx)*sideInset
+    const cornerY=corner[1]*10+(sideInset*dy-guideInset*length)/Math.abs(dx)
+    const row=[]
+    for(let i=4;i>0;i--){
+      row.push([x+i*pitch*dx/length,cornerY+i*pitch*dy/length])
+    }
+    for(let i=0;i<=12;i++)row.push([x,cornerY-i*pitch])
+    c.beginPath()
+    for(const [u,v] of row)c.lineTo(u,v)
+    strokeLampTrack(c)
+    row.forEach(([u,v],i)=>lamp(u,v,1,'side',i))
   }
-  for(let i=0;i<17;i++)lamp(9.44,13.9-i*.51,.089,0,'launch',i)
+  for(let i=0;i<17;i++)lamp(9.44,13.9-i*.51,0,'launch',i)
   for(let i=0;i<26;i++){
     const a=i*Math.PI/25
-    lamp(5+4.44*Math.cos(a),5-4.44*Math.sin(a),.089,0,'launch',18+i)
+    lamp(5+4.44*Math.cos(a),5-4.44*Math.sin(a),0,'launch',18+i)
   }
-  for(let i=0;i<6;i++){
-    const x=6.88-i*.212,y=8.8+i*.34
-    const arrow=[[x-.16,y+.005],[x+.06,y-.1],[x+.07,y+.12]]
-    stroke(arrow,.125,'#21124e')
-    stroke(arrow,.067,'#ff8fce')
-    lamps.push({x,y,r:.15,color:1,kind:'tube',index:i})
-  }
-  for(const [i,[u,v]] of bumpers.entries()){
-    for(let j=0;j<16;j++){
-      const a=j*tau/16
-      lamp(u*10+.86*Math.cos(a),v*10+.86*Math.sin(a),.066,[1,3,2,2][i],'bumper',i)
-    }
-  }
-  for(let i=0;i<32;i++){
-    const angle=i*tau/32
-    const x=pearl?(i<16?-.72:.72):1.65*Math.cos(angle)
-    const y=pearl?((i<16?i:31-i)-7.5)*.176:1.65*Math.sin(angle)
-    if(sprint){
-      const turn=(i/31-.5)*2.53
-      lamp(4.44+1.22*Math.sin(turn),12.36+1.22*Math.cos(turn),.041,2,'orbit',i)
-    }
-    else lamp(4.44+x,12.36+y,pearl?.055:.076,i%4?0:3,'orbit',i)
-  }
-  for(let i=0;i<3;i++){
-    const y=pearl?9.88:sprint?11.55:12.84
-    lamp(4.44+(i-1)*.36,y,.117,[1,3,2][i],'mission',i)
+  // Guide the shot only when the tunnel is open.
+  if(theme.id!=='cosmic-circuit')for(let i=0;i<5;i++){
+    lamps.push({x:6.84-i*.17,y:8.79+i*.22,r:dotRadius,color:1,kind:'tube',index:i})
   }
   c.restore()
-  return installLights(root,lamps,theme)
+  const updateLamps=installLights(root,lamps.concat(inlays),theme)
+  const radius=.86
+  const geometry=new T.RingGeometry(radius-haloWidth/2,radius+haloWidth/2,96)
+  geometry.rotateX(-Math.PI/2)
+  const rings=new T.InstancedMesh(geometry,new T.MeshBasicMaterial({toneMapped:false,transparent:true,depthWrite:false}),bumpers.length)
+  const [pink,lavender]=theme.ink.map(color=>new T.Color(color))
+  const tint=new T.Color()
+  bumpers.forEach(([x,z],i)=>{
+    rings.setMatrixAt(i,new T.Matrix4().makeTranslation(x*10,.006,z*10))
+    rings.setColorAt(i,lavender)
+  })
+  rings.instanceColor.setUsage(T.DynamicDrawUsage)
+  rings.renderOrder=1 // Keep the lit trim above the transparent contact shadows.
+  root.add(rings)
+  return (g,time,started)=>{
+    updateLamps(g,time,started)
+    g.flash.forEach((remaining,i)=>{
+      const flash=T.MathUtils.smoothstep(remaining,0,.16)
+      rings.setColorAt(i,tint.lerpColors(lavender,pink,flash))
+    })
+    rings.instanceColor.needsUpdate=true
+  }
 }
 
 // One instanced draw for the bright cores and their soft spill on the lacquer.
 function installLights(root,lamps,theme){
-  const palette=[theme?.rail??cyan,theme?.accent??pink,theme?.stripes?.[2]??gold,violet].map(c=>new T.Color(c))
+  // Additive lenses need saturated colors even when several effects overlap.
+  const palette=['#863aff','#ff389d','#a439ff','#ff2280'].map(c=>new T.Color(c))
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
@@ -122,19 +125,27 @@ function installLights(root,lamps,theme){
     const celebrating=age<level*.85
     const idle=!started||g.phase==='ready'||g.phase==='over'
     lamps.forEach(({x,y,color,kind,index},i)=>{
+      const arrow=kind==='tube'&&theme.id==='cosmic-circuit'
       let brightness=.08,hue=color
       if(idle)brightness+=.62*chase(y*.81+time*2.35)
-      if(kind==='mission')brightness=(g.lights&(1<<index)) ? 1.1 : .05
+      if(kind==='mission')brightness=(g.lights&(1<<index)) ? 1.1 : .12
       if(kind==='orbit'){
-        brightness+=chase(index*tau/32-time*(theme?.tempo??1)*(g.mult===2?3:1.1))*(g.mult===2?.94:.4)
+        brightness+=chase(index*tau/32-time*(g.mult===2?3:1.1))*(g.mult===2?.94:.4)
         if(g.mult===2)hue=2
+        if((theme.id==='halo'||theme.id==='cosmic-circuit') && (g.lights & (1<<haloAlien(index)))){
+          brightness+=.55
+          hue=3
+        }
       }
-      if(kind==='bumper'&&(index===3?g.mult===2:g.lights&(1<<index)))brightness+=.56
       if(kind==='launch'){
         if(g.charging&&index<g.pull*17){brightness=1;hue=index>12?1:2}
         if(g.phase==='launch')brightness+=peak(Math.hypot(x-g.x*10,y-g.y*10)/2.5)
       }
-      if(kind==='tube'&&(g.lights===7||g.phase==='tube'))brightness+=chase(index+time*6)
+      if(kind==='tube'){
+        const open=g.lights===7||g.phase==='tube'
+        const phase=time*6+index*(arrow?tau/3:1)
+        brightness=open ? (arrow ? .34*chase(phase)**.5 : chase(phase)) : 0
+      }
       for(let j=0;j<hits.length;j++){
         const elapsed=time-hits[j]
         if(elapsed>1.1)continue
@@ -142,11 +153,14 @@ function installLights(root,lamps,theme){
         brightness+=peak((Math.hypot(x-u*10,y-v*10)-elapsed*9)/1.65)*(1-elapsed*.64)
       }
       tint.copy(palette[hue])
+      if(kind==='tube'&&g.phase==='tube'&&!arrow)tint.copy(palette[3])
       if(celebrating){
         const distance=Math.hypot(x-4.44,y-12.36)
         const angle=Math.atan2(y-12.36,x-4.44)
         const phase=level===3?angle*2:distance*1.1
-        const wave=level===1?peak((phase-age*7)/2):chase(phase-age*7)
+        const wave=kind==='side'
+          ? peak((index-(age%.85)*30)/4)
+          : level===1?peak((phase-age*7)/2):chase(phase-age*7)
         const fade=Math.min(1,(level*.85-age)*4)
         brightness+=wave*fade
         if(level>=2){
@@ -155,9 +169,12 @@ function installLights(root,lamps,theme){
           tint.lerp(palette[step%4],fade)
           tint.lerp(palette[(step+1)%4],(huePosition-step)*fade)
         }
+        tint.lerp(palette[3],wave*fade)
         if(level===4)brightness+=fade*chase(angle*3+age*6)
       }
-      mesh.setColorAt(i,tint.multiplyScalar(Math.min(1.15,brightness)))
+      const limit=arrow ? .34 : 1.15
+      if(arrow)tint.copy(palette[1])
+      mesh.setColorAt(i,tint.multiplyScalar(Math.min(limit,brightness)))
     })
     mesh.instanceColor.needsUpdate=true
   }

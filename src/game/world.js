@@ -1,4 +1,5 @@
-import {paintFinish} from './finishes'
+import {traceStar} from './circuit'
+import {createMoonDisplay} from './moonDisplay'
 import {createPlayfield} from './playfield'
 import {createMoonBall} from './moonBall'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -8,10 +9,10 @@ import {tunnelPoint} from './tunnel.js'
 import * as T from 'three'
 import {backRail,walls,bumpers,bat} from './physics'
 
-const blue=0x425ada,ice=0x42faff,navy=0x17124e,gold=0xffaa25,white=0xfffaff
+const blue=0x425ada,navy=0x17124e,gold=0xffaa25,white=0xfffaff
 const pi=Math.PI
 export function buildWorld(theme){
-  const accent=theme.accent
+  const accent=0xff3979,ice=theme.rail
   const root=new T.Group(),materials=new Map()
   const sphere=new T.SphereGeometry(1,24,16)
   function group(p,x,y,z){
@@ -54,7 +55,10 @@ export function buildWorld(theme){
   const c=canvas.getContext('2d'),grad=c.createRadialGradient(48,48,0,48,48,48)
   grad.addColorStop(0,'#090334ee');grad.addColorStop(.63,'#08043f9a');grad.addColorStop(1,'#09033400')
   c.fillStyle=grad;c.fillRect(0,0,96,96)
-  const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,depthWrite:false})
+  // Decode the painted shadow colors before blending to avoid blue halos.
+  const shadowMap=new T.CanvasTexture(canvas)
+  shadowMap.colorSpace=T.SRGBColorSpace
+  const shadowMat=new T.MeshBasicMaterial({map:shadowMap,opacity:.68,transparent:true,depthWrite:false})
   function shade(x,z,r){
     const o=mesh(root,new T.PlaneGeometry(r*2,r*2),shadowMat,x,.016,z)
     o.rotation.x=-pi/2;return o
@@ -66,12 +70,16 @@ export function buildWorld(theme){
   surface.width=1024;surface.height=1792
   const paint=surface.getContext('2d')
   paint.scale(102.4,102.4)
-  const finish=theme.layout
-  paintFinish(paint,theme)
+  const updateLights=createPlayfield(root,paint,theme)
+  const display=theme.id==='cosmic-circuit'?createMoonDisplay(root):null
+  const glow=new T.Color(theme.glow??ice).getStyle()
   function pool(x,z,r,color){
     const grad=paint.createRadialGradient(x,z,0,x,z,r)
     grad.addColorStop(0,color);grad.addColorStop(1,'transparent')
+    paint.save()
+    paint.globalAlpha=.58
     paint.fillStyle=grad;paint.fillRect(x-r,z-r,2*r,2*r)
+    paint.restore()
   }
   // Bake the reflected light and contact shadow into the lacquer once.
   const innerRadius=10*backRail[0][0]-5
@@ -95,36 +103,32 @@ export function buildWorld(theme){
   paint.shadowBlur=31
   paint.stroke()
   paint.globalCompositeOperation='lighter'
-  paint.strokeStyle='#36eafa'
+  paint.globalAlpha=.6
+  paint.strokeStyle=glow
   paint.lineWidth=.20
-  paint.shadowColor='#20cfffaa'
+  paint.shadowColor=glow
   paint.shadowBlur=34
   paint.stroke()
   paint.shadowBlur=13
   paint.stroke()
   paint.restore()
-  for(const [u,v] of bumpers){
-    const x=u*10,z=v*10
-    pool(x,z,1.48,'#00faff')
-    paint.strokeStyle='#7bffff';paint.lineWidth=.05
-    for(let i=0;i<40;i++){
-      paint.beginPath();paint.arc(x,z,.748,i*pi/20,(i+.69)*pi/20);paint.stroke()
-    }
-  }
+  for(const [u,v] of bumpers)pool(u*10,v*10,1.48,glow)
   pool(7.04,7.9,1.2,'#ff17bb')
 
   for(const x of [2.47,6.41])pool(x,15.4,1.45,'#db359c99')
-  const updateLights=createPlayfield(root,paint,finish,theme)
   const deckMap=new T.CanvasTexture(surface)
   deckMap.anisotropy=8
   deckMap.colorSpace=T.SRGBColorSpace
   const {position,uv}=deck.geometry.attributes
   for(let i=0;i<position.count;i++)uv.setXY(i,position.getX(i)/10,1-position.getZ(i)/17.5)
-  deck.material=new T.MeshStandardMaterial({map:deckMap,roughness:.86,metalness:.12})
+  const lacquer={map:deckMap,roughness:.86,metalness:.12}
+  deck.material=theme.specularIntensity==null
+    ? new T.MeshStandardMaterial(lacquer)
+    : new T.MeshPhysicalMaterial({...lacquer,specularIntensity:theme.specularIntensity})
   // A continuous U-shaped extrusion keeps the rails straight through the lanes
   // and concentric with the ball path through the launch bend.
   const alloy=new T.MeshStandardMaterial({color:0x91a3d9,roughness:.4,metalness:.46})
-  const railBlue=mat(theme.trim)
+  const railBlue=mat(0x263579)
   const lightStrip=mat(theme.rail,true)
   const channel=mat(0x151850)
   function railLayer(radius,end,width,base,top,round,finish){
@@ -144,10 +148,11 @@ export function buildWorld(theme){
     geo.rotateX(-pi/2)
     mesh(root,geo,finish,0,base+round,0)
   }
-  function clampRail(x,z,angle){
-    const mount=group(root,x,0,z)
+  function clampRail(x,z,angle,junction=false){
+    // Keep the rounded shoulder above the .381-high light strip.
+    const mount=group(root,x,.036,z)
     mount.rotation.y=angle
-    mesh(mount,new RoundedBoxGeometry(.34,.167,.25,3,.047),railBlue,0,.299,0)
+    mesh(mount,new RoundedBoxGeometry(junction ? .4 : .34,.18,junction ? .39 : .25,3,.047),railBlue,0,.2925,0)
     drum(mount,0,.383,0,.077,.012,navy)
     drum(mount,0,.392,0,.054,.015,alloy)
     mesh(mount,new T.BoxGeometry(.066,.005,.013),channel,0,.4,0).rotation.y=.48
@@ -165,6 +170,16 @@ export function buildWorld(theme){
     clampRail(5+radius,9.55,0)
     if(radius===5)clampRail(0,9.55,0)
   }
+  let relief,reliefFinish
+  if(theme.id==='cosmic-circuit'){
+    const emblem=new T.Shape()
+    traceStar(emblem,.39,.43,.078,.084)
+    relief=new T.ExtrudeGeometry(emblem,{
+      depth:.012,bevelSize:.024,bevelThickness:.014,bevelSegments:4,curveSegments:20
+    })
+    relief.rotateX(-pi/2)
+    reliefFinish=new T.MeshStandardMaterial({color:0x362854,roughness:.51,metalness:.15})
+  }
   const slings=[]
   for(const [i,pts] of walls.entries()){
     const p=pts.map(([x,z])=>[x*10,z*10])
@@ -177,7 +192,6 @@ export function buildWorld(theme){
         const [u,v]=posts[(j+1)%3]
         return Math.atan2(u-x,z-v)
       })
-      for(const [u,z] of posts)shade(x0+side*u,z,.52)
       function outline(radius){
         const points=[]
         posts.forEach(([x,z],j)=>{
@@ -195,7 +209,18 @@ export function buildWorld(theme){
         })
         return points
       }
-      const rubber=slab(outline(.208),.105,navy,.092)
+      // Bake one soft contact shadow along the entire rubber footprint.
+      const footprint=outline(.208)
+      paint.save()
+      paint.beginPath()
+      for(const [x,z] of footprint)paint.lineTo(x,z)
+      paint.closePath()
+      paint.fillStyle='#100b22'
+      paint.shadowColor='#07041bb0'
+      paint.shadowBlur=18
+      paint.fill()
+      paint.restore()
+      const rubber=slab(footprint,.105,navy,.092)
       const edge=slab(outline(.211),.012,ice,.205)
       edge.material=mat(ice,true)
       slab(outline(.174),.075,navy,.262)
@@ -233,44 +258,98 @@ export function buildWorld(theme){
       }
     }else{
       const side=i===0?1:-1,x=i===0?0:8.88
+      // Slope the trim beneath the heel while keeping the outside rail flush.
+      const apron=group(root,x,0,0)
+      apron.rotation.z=-side*.046
       // Offset the guide toward the apron to leave the impact face on the wall.
       const [[ax,az],[bx,bz]]=p.slice(1)
       const length=Math.hypot(bx-ax,bz-az)
       const guide=group(root,(ax+bx)/2,0,(az+bz)/2)
       guide.rotation.y=-Math.atan2(bz-az,bx-ax)
-      function guideLayer(width,height,depth,y,offset,r,finish){
-        mesh(guide,new RoundedBoxGeometry(width,height,depth,4,r),finish,0,y,side*offset)
+      const heelRadius=bat.heel*10
+      const guideOffset=.109
+      function guideLayer(width,height,depth,y,r,finish){
+        // Cut a circular seat into the end of each rail layer.
+        const profile=new T.Shape()
+        const start=-width/2,half=depth/2-r
+        const radius=heelRadius+r+.006
+        profile.moveTo(start,-half)
+        for(let k=0;k<=32;k++){
+          const v=half*(2*k/32-1)
+          const cut=Math.sqrt(radius**2-(v+side*guideOffset)**2)
+          profile.lineTo(length/2-cut,v)
+        }
+        profile.lineTo(start,half)
+        profile.closePath()
+        const geo=new T.ExtrudeGeometry(profile,{depth:height-2*r,
+          bevelThickness:r,bevelSize:r,bevelSegments:4})
+        geo.rotateX(Math.PI/2)
+        mesh(guide,geo,finish,0,y+height/2-r,side*guideOffset)
       }
-      guideLayer(length,.166,.398,.073,.109,.052,channel)
-      guideLayer(length,.15,.38,.19,.109,.038,railBlue)
-      guideLayer(length,.111,.398,.289,.109,.041,alloy)
-      guideLayer(length-.086,.025,.137,.351,.109,.012,channel)
-      guideLayer(length-.115,.024,.071,.369,.109,.011,lightStrip)
-      clampRail(x,13.94,0)
+      guideLayer(length,.166,.398,.073,.052,channel)
+      guideLayer(length,.15,.38,.19,.038,railBlue)
+      guideLayer(length,.231,.398,.229,.041,alloy)
+      guideLayer(length-.086,.025,.137,.351,.012,channel)
+      guideLayer(length-.115,.024,.071,.369,.011,lightStrip)
+      // Center the wider bracket where the offset guide crosses the side rail.
+      clampRail(ax,az+guideOffset*length/Math.abs(bx-ax),0,true)
+      // Blend the two alloy shoulders with an arc tangent to both rails.
+      const angle=Math.atan2(bz-az,Math.abs(bx-ax))
+      const radius=.21
+      const centerX=.1015+radius
+      const centerZ=az+centerX*Math.tan(angle)+(guideOffset+.158+radius)/Math.cos(angle)
+      const corner=new T.Shape()
+      corner.moveTo(.07,az+.21)
+      corner.lineTo(.07,centerZ)
+      corner.absarc(centerX,centerZ,radius,Math.PI,1.5*Math.PI+angle,false)
+      corner.lineTo(centerX+radius*Math.sin(angle),centerZ-radius*Math.cos(angle)-.04)
+      corner.closePath()
+      const shoulder=new T.ExtrudeGeometry(corner,{
+        depth:.06,bevelSize:.038,bevelThickness:.038,bevelSegments:4
+      })
+      shoulder.rotateX(Math.PI/2)
+      mesh(root,shoulder,alloy,x,.306,0).scale.x=side
       // One mirrored outline keeps the face, gasket and rolled rim concentric.
-      function apronOutline(inset){
+      function apronOutline(inset,underRails=false){
         const panel=new T.Shape()
-        const left=.09+inset,right=3.48-inset
-        const top=14.23+1.84*inset,bottom=16.99-inset
-        panel.moveTo(left,top+.23)
-        panel.quadraticCurveTo(left,top,left+.19,top+.12)
-        panel.lineTo(right-.36,16.25+.52*inset)
-        panel.quadraticCurveTo(right,16.46+.52*inset,right,16.68)
-        panel.lineTo(right,bottom-.09)
-        panel.quadraticCurveTo(right,bottom,right-.09,bottom)
-        panel.lineTo(left+.1,bottom)
-        panel.quadraticCurveTo(left,bottom,left,bottom-.1)
+        // Offset each arc about a fixed center so the reveal stays even.
+        const left=.09,bottom=16.875
+        const outer=.32,inner=.235
+        const edgeZ=u=>14.16+u*Math.tan(angle)
+        const centerZ=(u,r)=>edgeZ(u)+r/Math.cos(angle)
+        const tangent=angle-Math.PI/2
+        if(underRails){
+          const run=Math.abs(bx-ax)
+          const overlapEdge=az+(guideOffset+.14)*length/run
+          const guideZ=u=>overlapEdge+u*Math.tan(angle)
+          panel.moveTo(left+inset,guideZ(left+inset))
+          const heel=run-heelRadius*1.18
+          panel.lineTo(heel,guideZ(heel))
+          const rimZ=u=>edgeZ(u)+inset/Math.cos(angle)
+          panel.bezierCurveTo(heel+.13,guideZ(heel+.13),
+            run-.17,rimZ(run-.17),run,rimZ(run))
+        }else{
+          panel.absarc(left+outer,centerZ(left+outer,outer),outer-inset,
+            Math.PI,tangent,false)
+        }
+        // Follow the front bar in projection despite the panel tilt.
+        const pitch=.041
+        const normal=Math.PI/2-Math.atan(pitch)
+        const footZ=(u,r)=>bottom-pitch*u-r*Math.hypot(1,pitch)
+        const tip=(footZ(0,inner)-centerZ(0,inner))/(Math.tan(angle)+pitch)
+        panel.absarc(tip,footZ(tip,inner),inner-inset,tangent,normal,false)
+        panel.absarc(left+outer,footZ(left+outer,outer),outer-inset,normal,Math.PI,false)
         panel.closePath()
         return panel
       }
       function apronLayer(inset,top,depth,finish,cutout=0){
-        const panel=apronOutline(inset)
+        const panel=apronOutline(inset,finish===railBlue || finish===alloy)
         if(cutout)panel.holes.push(apronOutline(cutout))
         const geometry=new T.ExtrudeGeometry(panel,{
           depth,bevelThickness:.012,bevelSize:.012,bevelSegments:4
         })
         geometry.rotateX(pi/2)
-        mesh(root,geometry,finish,x,top,0).scale.x=side
+        mesh(apron,geometry,finish,0,top,0).scale.x=side
         return geometry
       }
       apronLayer(0,.207,.2,railBlue)
@@ -281,7 +360,7 @@ export function buildWorld(theme){
       }))
       const vertices=face.attributes.position
       const tint=new T.BufferAttribute(new Float32Array(vertices.count*3),3)
-      const indigo=new T.Color(0x273e82),midnight=new T.Color(0x101842)
+      const [indigo,midnight]=(theme.panels??[0x273e82,0x101842]).map(hex=>new T.Color(hex))
       const color=new T.Color()
       for(let j=0;j<vertices.count;j++){
         const t=T.MathUtils.clamp((vertices.getZ(j)-14.64)/2.2,0,1)
@@ -289,12 +368,18 @@ export function buildWorld(theme){
         tint.setXYZ(j,color.r,color.g,color.b)
       }
       face.setAttribute('color',tint)
+      if(relief){
+        for(const [u,z,size] of [[1.08,16.02,1],[1.69,16.31,.36],[.61,15.63,.28]]){
+          const part=mesh(apron,relief,reliefFinish,side*u,.26,z)
+          part.scale.set(size,1,size)
+        }
+      }
       // Recessed fasteners echo the hardware on the lockdown bar.
-      for(const [u,z] of [[.39,15.03],[.39,16.62],[3.06,16.62]]){
-        const cx=x+side*u
-        drum(root,cx,.255,z,.076,.014,navy)
-        drum(root,cx,.264,z,.052,.012,alloy)
-        mesh(root,new RoundedBoxGeometry(.064,.006,.014,2,.003),mat(navy),cx,.271,z).rotation.y=side*.55
+      for(const [u,z] of [[.44,14.875],[.44,16.56],[2.82,16.45]]){
+        const cx=side*u
+        drum(apron,cx,.255,z,.076,.014,navy)
+        drum(apron,cx,.264,z,.052,.012,alloy)
+        mesh(apron,new RoundedBoxGeometry(.064,.006,.014,2,.003),mat(navy),cx,.271,z).rotation.y=side*.55
       }
     }
   }
@@ -302,11 +387,7 @@ export function buildWorld(theme){
   const bezel=new T.MeshStandardMaterial({color:0xd4eaff,metalness:.42,roughness:.22})
   const enamel=new T.MeshStandardMaterial({color:0x16278e,roughness:.21})
   const star=new T.Shape()
-  star.moveTo(0,.116)
-  star.quadraticCurveTo(.024,.025,.11,0)
-  star.quadraticCurveTo(.024,-.025,0,-.116)
-  star.quadraticCurveTo(-.024,-.025,-.11,0)
-  star.quadraticCurveTo(-.024,.025,0,.116)
+  traceStar(star,.11,.116,.024,.025)
   const inlay=new T.ExtrudeGeometry(star,{depth:.003,bevelSize:.005,bevelThickness:.002,bevelSegments:2})
   inlay.rotateX(-pi/2)
   function pivotCap(o){
@@ -316,7 +397,11 @@ export function buildWorld(theme){
     mesh(o,inlay,mat(0xffd452,true),0,.314,0)
   }
   const paddles=[0,1].map(i=>{
-    const o=group(root,i?6.41:2.47,.22,15.4)
+    // Clear the apron rim while keeping the contact shadow on the deck.
+    const pivotHeight=.30
+    const o=group(root,i?6.41:2.47,pivotHeight,15.4)
+    const mountHeight=pivotHeight-.15
+    drum(root,o.position.x,mountHeight/2,o.position.z,bat.heel*10*.9,mountHeight,navy)
     const length=bat.length*10
     const end=i?-length:length
     const angle=Math.acos((bat.heel-bat.tip)/bat.length)
@@ -338,7 +423,7 @@ export function buildWorld(theme){
     pivotCap(o)
     const under=shade(0,0,.48)
     o.add(under)
-    under.position.set(end*.5,-.196,0)
+    under.position.set(end*.5,.024-pivotHeight,0)
     under.scale.x=2.33
     return o
   })
@@ -358,7 +443,9 @@ export function buildWorld(theme){
   trim(5,-.285,.338,10.04,.31,.04,.018,navy)
   trim(5,-.09,.335,10.06,.035,.04,.016,lightStrip)
   trim(4.44,.091,.028,9.26,.38,.64,.115,navy)
-  trim(4.44,.211,.025,9.28,.235,.64,.105,alloy)
+  const apron=theme.apron?alloy.clone():alloy
+  if(theme.apron)apron.color.setHex(theme.apron)
+  trim(4.44,.211,.025,9.28,.235,.64,.105,apron)
   for(const x of [0,8.88,10]){
     trim(x,.14,-.023,.4,.536,.76,.105,railBlue)
     drum(cabinet,x,.413,-.02,.086,.022,navy)
@@ -455,7 +542,6 @@ export function buildWorld(theme){
   const aliens=bumpers.slice(0,3).map(([u,v],i)=>{
     const x=u*10,z=v*10
     shade(x,z,1.1)
-    ring(root,x,.025,z,.83,.025,ice)
     const o=group(root,x,0,z)
     const skirt=mesh(o,skirtGeo,mat(0xb0a2ed),0,0,0)
     drum(o,0,.33,0,.345,.47,navy)
@@ -519,7 +605,7 @@ export function buildWorld(theme){
         float ribbon=pow(1.-abs(reflected.x+.42)*.65,48.);
         float edge=pow(1.-abs(reflected.x-.67)*.55,24.);
         float shine=(softbox*.56+ribbon*.62+edge*.28)*(gl_FrontFacing?1.:.3);
-        vec3 color=mix(vec3(.11,.36,.86),vec3(.65,.93,1.),rim);
+        vec3 color=mix(vec3(.11,.36,.86),vec3(.83,.77,1.),rim);
         color=mix(color,vec3(.96,.98,1.),min(1.,shine*2.));
         gl_FragColor=vec4(color,(.08+.54*rim+shine)*(1.-smoothstep(.84,1.,travel)));
         #include <colorspace_fragment>
@@ -597,7 +683,7 @@ export function buildWorld(theme){
   gasket(.06,.476,.023,brushed)
   for(const t of [.34,.65]){
     gasket(t,.464,.023,steel)
-    gasket(t+.005,.468,.01,mat(0xb5faff,true))
+    gasket(t+.005,.468,.01,mat(0xe7dcff,true))
   }
   // Rake the open end upward so the bore reads from the overhead camera.
   // Apply the same cut to glass, trim and gaskets, leaving the centerline intact.
@@ -639,12 +725,14 @@ export function buildWorld(theme){
   }
   scoop.setAttribute('color',rampColors)
   mesh(root,scoop,new T.MeshStandardMaterial({color:0x29358a,vertexColors:true,transparent:true,roughness:.4}),0,0,0)
-  const arrow=[[-.14,.85],[0,.73],[.14,.85]].map(([x,t])=>{
-    const [,y,z]=scoopPoint(0,t)
-    return [inlet.x+x,y+.006,z]
-  })
-  pipe(root,arrow,.016,ice,true)
-  for(const tip of [arrow[0],arrow[2]])orb(root,...tip,.016,ice,.016,.016,true)
+  if(theme.id!=='cosmic-circuit'){
+    const arrow=[[-.14,.85],[0,.73],[.14,.85]].map(([x,t])=>{
+      const [,y,z]=scoopPoint(0,t)
+      return [inlet.x+x,y+.006,z]
+    })
+    pipe(root,arrow,.016,ice,true)
+    for(const tip of [arrow[0],arrow[2]])orb(root,...tip,.016,ice,.016,.016,true)
+  }
   for(const side of [-1,1]){
     const guide=Array.from({length:21},(_,i)=>scoopPoint(side,.32+.68*i/20))
     pipe(root,guide,.046,navy)
@@ -655,11 +743,7 @@ export function buildWorld(theme){
   }
   for(let i=0;i<5;i++){
     const [x,,z]=tunnelPoint(.04+i*.14)
-    const cast=shade(x,z,.85)
-    if(finish==='pearl'){
-      cast.material=shadowMat.clone()
-      cast.material.opacity=.32
-    }
+    shade(x,z,.85)
   }
   // The greeter sits outside the live rail.
   const greeter=createGreeter()
@@ -685,6 +769,14 @@ export function buildWorld(theme){
     ctx.fillRect(i*22,34+i%4*4,8,19)
   }
   reflection.needsUpdate=true
+  // Reuse the cabinet reflection at a low intensity for a broad satin sheen.
+  if(theme.id==='cosmic-circuit'){
+    deck.material.roughness=.51
+    deck.material.metalness=.06
+    deck.material.specularIntensity=.36
+    deck.material.envMap=reflection
+    deck.material.envMapIntensity=.19
+  }
   alloy.envMap=reflection
   brushed.envMap=reflection
   steel.envMap=reflection
@@ -695,11 +787,12 @@ export function buildWorld(theme){
   floor.rotation.x=-pi/2
   const stars=new T.BufferGeometry()
   stars.setAttribute('position',new T.Float32BufferAttribute(Array.from({length:950},(_,i)=>[Math.sin(i*541)*32,Math.sin(i*293)*16,-12-Math.abs(Math.sin(i))*16]).flat(),3))
-  root.add(new T.Points(stars,new T.PointsMaterial({size:.062,color:0xc6eeff})))
+  root.add(new T.Points(stars,new T.PointsMaterial({size:.062,color:0xeee6ff})))
   let moonLights=0
   let greetingGame,greetingStart,lastWave
   function update(g,time,camera,started=true){
     updateLights(g,time,started)
+    display?.update(g,time)
     if(!started||g!==greetingGame){
       greetingGame=g
       greetingStart=time
@@ -768,6 +861,7 @@ export function buildWorld(theme){
     })
     resources.forEach(r=>r.dispose())
     landscape.traverse(o=>o.material?.map?.dispose())
+    display?.dispose()
     deckMap.dispose();reflection.dispose();shadowMat.map.dispose()
   }
   return {root,update,dispose}

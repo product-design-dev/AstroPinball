@@ -54,7 +54,7 @@ export function createMoonBall(reflection){
       float gloss = saturate(dot(normal, normalize(view + vec3(-0.55,0.72,0.35))));
       outgoingLight += vec3(0.95,0.98,1.0) * pow(gloss, 85.0);
       float rim = 1.0 - smoothstep(0.0, 0.54, facing);
-      outgoingLight = mix(outgoingLight, vec3(0.17,0.95,1.0), rim * 0.87);
+      outgoingLight = mix(outgoingLight, vec3(0.76,0.64,1.0), rim * 0.87);
       #include <opaque_fragment>
     `)
   }

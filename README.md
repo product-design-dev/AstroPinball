@@ -1,4 +1,4 @@
-# Astro Pinball · Wake Up the Moon
+# Moon Monster Pinball · Wake Up the Moon
 
 Use Node 22 and npm. After cloning, run `npm ci`, then `npm run dev` and open the printed URL in a WebGL 2 browser.
 
@@ -6,7 +6,7 @@ Hold Space or the Launch button to compress the spring and release to shoot. Dra
 
 ## Board themes
 
-The game opens directly on the board. Use the stacked layers icon beside the sound controls to change themes during play or after game over. Close the panel with the ×, Escape, or a tap outside. The original title screen remains available by adding `?intro=1` to the game URL. Retro is the default. Pearl and Solar are also available immediately. Score 10,000 in one game for Eclipse or 25,000 for Synthwave. Bubblegum unlocks after five Moon wake-ups across games. Each new set of three lit aliens counts once. The browser remembers the chosen theme and progress locally when storage is available.
+The game opens directly on the board. The original title screen remains available by adding `?intro=1` to the game URL. Cosmic Circuit is the only active theme. The picker stays hidden while the other themes are disabled. Previous selections are preserved locally.
 
 Themes share one set of collisions, scoring rules and objectives. The palette and unlock definitions live in src/game/themes.js. The selector and the deck use the same artwork from src/game/finishes.js.
 
@@ -26,8 +26,8 @@ Start with three numbered balls. Each 5,000 points earns an extra ball, includin
 
 ## Soundtrack
 
-Astro FM rotates through Moonrise, Neon Run and Drift every four minutes of listening. Use the previous and next buttons or the left and right bracket keys to change songs and reset the timer. Pausing, muting music and hiding the tab suspend the rotation. Each song uses a 16-bar loop with three synchronized layers.
+Moon FM starts with Moonrise on page load. The current song loops across games until you use the previous and next buttons or the bracket keys to switch between Moonrise, Neon Run and Drift. Each song uses a 16-bar loop with three synchronized layers.
 
-Music starts automatically when the browser permits it. Otherwise the first click, tap or keypress enables playback. Music and master mute settings are saved separately in browser storage. The optional title screen still offers **Preview music**. Retro plays at 120 BPM. Other themes vary the playback rate of the same music. Press **N** to mute music and **M** to mute all audio without changing the music preference, or use the note and speaker icons. The browser synthesizes the music locally after a user gesture. The final layer comes in when all three aliens are lit.
+Music starts automatically when the browser permits it. Otherwise the first click, tap or keypress enables playback. Music and master mute settings are saved separately in browser storage. The optional title screen still offers **Preview music**. Music plays at the same speed across themes. Press **N** to mute music and **M** to mute all audio without changing the music preference, or use the note and speaker icons. The browser synthesizes the music locally after a user gesture. The final layer comes in when all three aliens are lit.
 
 With the Vite server running, `node audio-check.mjs` checks music levels, loop continuity, mute fades and impact peaks in Chrome.

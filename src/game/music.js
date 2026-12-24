@@ -6,7 +6,6 @@ export const tracks=[
   {name:'Neon Run',bpm:132},
   {name:'Drift',bpm:96}
 ]
-export const rotationSeconds=240
 const bars=16
 
 const tau=Math.PI*2
@@ -125,61 +124,44 @@ export function createMusic(ctx,output,muted=false){
     return gain
   })
   const cache=new Map()
-  let index=0,tempo=1,current,playing=[]
-  let elapsed=0,last=ctx.currentTime,running=false
-  const steps=64
-  // Equal-power fades keep the middle of a blend full. Hand off the rhythm
-  // faster than the melody so two different drum tempos barely overlap.
-  function fadeAngle(t,layer){
-    const u=layer===1?Math.max(0,Math.min(1,(t-.36)/.28)):t
-    return Math.PI/2*u*u*(3-2*u)
-  }
-  function schedule(part,start,duration,incoming){
-    const {gain,layer}=part
-    let level=0
-    if(!incoming){
-      // Reconstruct the exact ramp value at the handoff, even on rapid skips.
-      const position=Math.max(0,Math.min(steps,(start-part.start)/part.duration*steps))
-      const i=Math.min(steps-1,Math.floor(position))
-      level=part.curve[i]+(part.curve[i+1]-part.curve[i])*(position-i)
-      gain.cancelScheduledValues(start)
-      gain.linearRampToValueAtTime(level,start)
-    }else gain.setValueAtTime(0,start)
-    const curve=new Float32Array(steps+1)
-    curve[0]=level
-    for(let i=1;i<=steps;i++){
-      const angle=fadeAngle(i/steps,layer)
-      curve[i]=incoming?Math.sin(angle):level*Math.cos(angle)
-      gain.linearRampToValueAtTime(curve[i],start+duration*i/steps)
-    }
-    Object.assign(part,{start,duration,curve})
-    if(!incoming){
-      part.end=start+duration
-      part.source.stop(part.end+.01)
-    }
-  }
-  function change(step,duration=1.5){
+  let index=0,tempo=1,current
+  function change(step,fadeOut=.55,fadeIn=.7){
     index=(index+step+tracks.length)%tracks.length
     if(!cache.has(index))cache.set(index,arrange(ctx,index))
-    const start=ctx.currentTime+.025
-    playing=playing.filter(part=>part.end>start)
-    for(const part of playing)schedule(part,start,duration,false)
-    current=cache.get(index).map((buffer,layer)=>{
+    const now=ctx.currentTime
+    let start=now+.025
+    if(current&&current.start>now){
+      // Another skip during fade-out replaces only the queued song.
+      start=current.start
+      for(const {source} of current.parts)source.stop(now)
+    }else if(current){
+      // Keep the outgoing track's three layers together. Even if the user
+      // interrupts a fade-in, start the fade-out at its actual volume.
+      const level=Math.min(1,(start-current.start)/current.fadeIn)
+      const end=start+fadeOut*level
+      for(const {source,gain} of current.parts){
+        gain.cancelScheduledValues(start)
+        gain.linearRampToValueAtTime(level,start)
+        gain.linearRampToValueAtTime(0,end)
+        source.stop(end)
+      }
+      start=end
+    }
+    const parts=cache.get(index).map((buffer,layer)=>{
       const source=ctx.createBufferSource(),mix=ctx.createGain()
       source.buffer=buffer
       source.playbackRate.value=tempo
       source.loop=true
       source.connect(mix).connect(layers[layer])
-      const part={source,layer,gain:mix.gain,end:Infinity}
-      schedule(part,start,duration,true)
+      mix.gain.value=0
+      mix.gain.setValueAtTime(0,start)
+      mix.gain.linearRampToValueAtTime(1,start+fadeIn)
       source.start(start)
-      return part
+      return {source,gain:mix.gain}
     })
-    playing.push(...current)
-    elapsed=0
-    last=ctx.currentTime
+    current={parts,start,fadeIn}
   }
-  change(0,.01)
+  change(0,0,.01)
   function tune(notes,spacing){
     const now=ctx.currentTime
     notes.forEach((key,i)=>{
@@ -200,17 +182,12 @@ export function createMusic(ctx,output,muted=false){
     change,
     setTempo(value){
       tempo=value
-      for(const {source} of current)source.playbackRate.setTargetAtTime(value,ctx.currentTime,.04)
+      for(const {source} of current.parts)source.playbackRate.setTargetAtTime(value,ctx.currentTime,.04)
     },
-    mute(value){muted=value;bus.gain.setTargetAtTime(value?0:1,ctx.currentTime,.012)},
+    mute(value){bus.gain.setTargetAtTime(value?0:1,ctx.currentTime,.012)},
     jackpot(){tune([72,76,79,84,88,91],.09)},
     update(g){
       const mode=g.paused?'pause':g.phase
-      const now=ctx.currentTime
-      if(running&&!muted)elapsed+=now-last
-      last=now
-      running=!muted&&!['silent','over','pause'].includes(mode)
-      if(running&&elapsed>=rotationSeconds)change(1,3.2)
       const lit=g.lights===7
       const state=mode+lit
       if(state===previous)return

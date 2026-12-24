@@ -1,20 +1,18 @@
-// A finish only changes presentation. Levels own their own geometry and rules.
-export const themes=[
-  {id:'retro',name:'Retro',layout:'sprint',base:['#162757','#122553','#090f32','#20163c'],
-    stripes:['#ff3373','#ff8045','#ffd069','#fff3ce'],accent:0xff3979,rail:0x69eeff,trim:0x263579,tempo:1},
-  {id:'pearl',name:'Pearl',layout:'pearl',base:['#737ac4','#c6c6ea','#999ad1','#7476bc'],
-    accent:0x8769fb,rail:0xe6ffff,trim:0x49457e,tempo:.92},
-  {id:'solar',name:'Solar',layout:'dial',base:['#582045','#6e263a','#34142b','#1a153c'],
-    accent:0xff6528,rail:0xffda78,trim:0x642447,tempo:1.05},
-  {id:'eclipse',name:'Eclipse',layout:'dial',base:['#112954','#06152e','#070f26','#151431'],
-    accent:0x318ee8,rail:0x78fff5,trim:0x182451,tempo:.96,score:10000},
-  {id:'bubblegum',name:'Bubblegum',layout:'pearl',base:['#9264bf','#ffc0db','#d189de','#9061cb'],
-    accent:0xff3492,rail:0x7dfff2,trim:0x7d399d,tempo:1.08,wakes:5},
-  {id:'synthwave',name:'Synthwave',layout:'sprint',base:['#340f66','#301067','#170735','#491365'],
-    stripes:['#fa2bd6','#943dff','#36e6ff','#bdfff7'],accent:0xf72bd9,rail:0x30faff,trim:0x49158d,tempo:1.12,score:25000}
-]
+// Surface colors vary independently from the cast and interactive hardware.
+export const allThemes=['Halo','Orbit','Loop','Cosmic Circuit'].map(name=>({
+  id:name.toLowerCase().replace(' ','-'),name,...(name==='Halo'||name==='Cosmic Circuit'
+    ? {rail:0x996aff,glow:0x9153ff,
+       base:['#2a1b56','#211637','#140a30','#21123f'],specularIntensity:.22,
+       panels:[0x33265c,0x1b103c],apron:0xad97df}
+    : {rail:0xe6bbff,base:['#302363','#1d1549','#100c36','#221747']}),
+  ink:['#ff509d','#ad8aff','#ffeaff']
+}))
 
-export function themeProgress(storage){
+// Restore the picker by switching this export back to allThemes.
+// export const themes=allThemes
+export const themes=allThemes.filter(t=>t.id==='cosmic-circuit')
+
+export function themeProgress(storage,catalog=themes){
   const key='astro-pinball-themes'
   let data={},best=0
   try{
@@ -24,9 +22,9 @@ export function themeProgress(storage){
   let score=Math.max(best,Number(data.score)||0)
   let wakes=Number.isSafeInteger(data.wakes)?Math.max(0,data.wakes):0
   const available=t=>score>=(t.score||0)&&wakes>=(t.wakes||0)
-  let selected=themes.find(t=>t.id===data.selected&&available(t))||themes[0]
+  let selected=catalog.find(t=>t.id===data.selected&&available(t))||catalog[0]
   function save(){
-    try{storage.setItem(key,JSON.stringify({score,wakes,selected:selected.id}))}catch{}
+    try{storage.setItem(key,JSON.stringify({score,wakes,selected:catalog.length===1&&data.selected ? data.selected : selected.id}))}catch{}
   }
   return {
     get selected(){return selected},
@@ -42,7 +40,7 @@ export function themeProgress(storage){
       return true
     },
     record(points,newWakes=0){
-      const locked=themes.filter(t=>!available(t))
+      const locked=catalog.filter(t=>!available(t))
       score=Math.max(points,score)
       wakes+=newWakes
       const earned=locked.filter(available)

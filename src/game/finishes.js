@@ -1,86 +1,124 @@
-const tau=2*Math.PI
+import {paintStars,paintTunnelArrows} from './circuit.js'
+import {haloCenter} from './haloMark.js'
+const tau=Math.PI*2
 
+export const dotRadius=.077
+export const haloWidth=.046
+const haloGap=.235
 
-export function paintFinish(c,theme){
-  const style=theme.layout
-  const pearl=style==='pearl',sprint=style==='sprint'
-  const base=c.createLinearGradient(0,4,6,17)
-  theme.base.forEach((color,i)=>base.addColorStop(i/3,color))
-  c.fillStyle=base;c.fillRect(0,0,10,17.5)
+// The side rows and Halo share one recessed strip behind their sockets.
+export function strokeLampTrack(c){
+  // Feather in deck units so the picker and playfield scale together.
   c.save()
-  c.translate(4.44,12.36)
-  function line(width,color){
-    c.strokeStyle=color;c.lineWidth=width;c.stroke()
-  }
-  function arc(r,width,color,start=0,end=tau){
-    c.beginPath();c.arc(0,0,r,start,end);line(width,color)
-  }
-  if(sprint){
-    c.beginPath();c.rect(-4.44,-12.36,8.88,17.5);c.clip()
-    // Continuous stripes turn around the center and head up the left lane.
-    for(const [i,[offset,width]] of [[0,.38],[.37,.21],[.62,.15],[.81,.075]].entries()){
-      const color=theme.stripes[i]
-      const r=1.57+offset
-      c.beginPath();c.moveTo(-r,-11);c.lineTo(-r,0)
-      c.arc(0,0,r,Math.PI,.25*Math.PI,true)
-      c.lineTo(5.4,2*r*Math.SQRT1_2-5.4)
-      line(width,color)
-    }
-    // Fine parallel keylines and matching speed marks frame the wordmark.
-    c.lineCap='round'
-    for(const side of [-1,1]){
-      for(let i=0;i<3;i++){
-        const d=side*(3.13+i*.16)
-        c.beginPath();c.moveTo(d,1.12);c.lineTo(d-side*.34,1.48)
-        line(.055,theme.stripes[i])
-      }
-    }
-    c.transform(1,0,-.23,1,0,0)
-    c.textAlign='center';c.fillStyle='#fff3e1';c.font='900 .75px Orbitron,system-ui'
-    c.fillText('ASTRO',0,.12,2.49)
-    c.fillStyle=theme.stripes[2];c.font='800 .17px Orbitron,system-ui'
-    c.fillText('P I N B A L L',0,.46)
-  }else if(pearl){
-    for(const s of [-1,1]){
-      c.save();c.scale(s,1)
-      for(const [i,color] of ['#e7e9ff','#797fc6','#555db0'].entries()){
-        const d=i*.16
-        c.beginPath();c.moveTo(4.5,-5.7+d)
-        c.bezierCurveTo(3,-3.4+d,.7,-3.4+d,.7+d,-.55)
-        c.bezierCurveTo(.7+d,1.4,2.65,1.75+d,4.5,1.75+d)
-        line(i===1?.21:.058,color)
-      }
-      c.restore()
-    }
-    c.beginPath();c.roundRect(-.52,-1.81,1.04,3.62,.52)
-    c.fillStyle='#272958';c.fill();line(.046,'#eeeeff')
-    c.rotate(-Math.PI/2)
-    c.font='900 .41px Orbitron,system-ui';c.fillStyle='#e8eeff';c.textAlign='center'
-    c.fillText('A S T R O',0,.15,2.7)
-  }else{
-    const metal=c.createLinearGradient(-1.4,-1.4,1.4,1.4)
-    ;['#536699','#e2e9ff','#434d78','#aab8d4','#38467b'].forEach((color,i)=>metal.addColorStop(i/4,color))
-    for(const s of [-1,1]){
-      c.save();c.scale(s,1)
-      for(const x of [2.47,2.56]){
-        c.beginPath();c.moveTo(x,-9);c.lineTo(x,-4)
-        c.bezierCurveTo(x,-2.2,1.3,-2.05,1.3,-1.32)
-        line(.019,'#6385b7')
-      }
-      c.restore()
-    }
-    arc(1.84,.038,metal);arc(1.47,.022,metal)
-    arc(1.11,.19,'#040924');arc(1.21,.024,metal)
-    for(let i=0;i<72;i++){
-      const a=i*tau/72
-      arc(i%6?1.34:1.325,i%6?.055:.109,metal,a,a+.017)
-    }
-    for(let i=0;i<3;i++){
-      const a=i*tau/3
-      arc(1.11,.053,(theme.id==='solar'?['#ff9d38','#fff3ac','#ff5365']:['#61efff','#ae9aff','#478eff'])[i],a+.07,a+tau/3-.07)
-    }
-    c.textAlign='center';c.fillStyle='#d6e2ff';c.font='900 .29px Orbitron,system-ui'
-    c.fillText('A S T R O',0,.05,1.62)
+  c.strokeStyle='#241638'
+  for(const width of [.34,.315,.29,.265,.24]){
+    c.lineWidth=width
+    c.globalAlpha=.24
+    c.stroke()
   }
   c.restore()
+}
+
+// Shared blue bezel, recessed lens and catchlight for all round inserts.
+export function paintSocket(c,x,y,color){
+  const r=dotRadius
+  function circle(x,y,r,fill,edge,width=.018){
+    c.beginPath();c.arc(x,y,r,0,tau)
+    if(fill){c.fillStyle=fill;c.fill()}
+    if(edge){c.lineWidth=width;c.strokeStyle=edge;c.stroke()}
+  }
+  circle(x,y,r*1.18,'#090d38','#5477c8',.014)
+  circle(x,y,r*.8,['#dd498e','#ba3986','#977acc','#6551b7'][color])
+  circle(x-r*.19,y-r*.29,r*.2,'#ff81ca99')
+}
+
+// Draw the same inlays for the picker and the table. Return light positions
+// in table coordinates so the animated lenses always follow the artwork.
+export function paintFinish(c,theme){
+  const lights=[]
+  const [pink,lilac]=theme.ink
+  const base=c.createLinearGradient(0,3,0,17)
+  theme.base.forEach((color,i)=>base.addColorStop(i/(theme.base.length-1),color))
+  c.fillStyle=base;c.fillRect(0,0,10,17.5)
+  if(theme.id==='cosmic-circuit'){
+    // Feather violet light across the center, leaving dark lanes at the rails.
+    const {x,y}=haloCenter
+    c.save()
+    c.translate(x,y)
+    c.scale(1,1.52)
+    const wash=c.createRadialGradient(0,0,0,0,0,5.2)
+    wash.addColorStop(0,'#452b7a9c')
+    wash.addColorStop(.49,'#37247787')
+    wash.addColorStop(1,'#24164700')
+    c.fillStyle=wash
+    c.fillRect(-5.2,-5.2,10.4,10.4)
+    c.restore()
+    paintStars(c)
+  }
+  c.save()
+  c.lineCap='round'
+  function stroke(width,color){
+    c.lineWidth=width;c.strokeStyle=color;c.stroke()
+  }
+  function bulb(x,y,kind,index){
+    lights.push({x,y,r:dotRadius,color:1,kind,index})
+    paintSocket(c,x,y,1)
+  }
+  function indicators(y){
+    for(let i=0;i<3;i++)bulb(4.44+(i-1)*.46,y,'mission',i)
+  }
+  if(theme.id==='halo'||theme.id==='cosmic-circuit'){
+    if(theme.id==='cosmic-circuit')paintTunnelArrows(c,theme,lights)
+    const {x,y}=haloCenter,radius=1.69
+
+    c.beginPath();c.arc(x,y,radius,0,tau)
+    strokeLampTrack(c)
+    for(const r of [radius-haloGap,radius+haloGap]){
+      c.beginPath();c.arc(x,y,r,0,tau)
+      stroke(haloWidth,lilac)
+    }
+    for(let i=0;i<32;i++){
+      const a=i*tau/32
+      bulb(x+radius*Math.cos(a),y+radius*Math.sin(a),'orbit',i)
+    }
+  }else if(theme.id==='orbit'){
+    const tilt=-.66,y=11.75
+    for(const [rx,ry,w,color] of [[2.47,1.54,.032,lilac],[2.28,1.36,.06,lilac],[2.06,1.15,.055,pink]]){
+      c.beginPath();c.ellipse(4.44,y,rx,ry,tilt,0,tau);stroke(w,color)
+    }
+    // The three satellites double as the alien progress indicators.
+    for(let i=0;i<3;i++){
+      const a=4.03+i*tau/3
+      const u=2.28*Math.cos(a),v=1.36*Math.sin(a)
+      bulb(4.44+u*Math.cos(tilt)-v*Math.sin(tilt),y+u*Math.sin(tilt)+v*Math.cos(tilt),'mission',i)
+    }
+  }else if(theme.id==='loop'){
+    const y=12.13,r=1.83
+    for(const d of [-.18,0,.18]){
+      const radius=r+d
+      c.beginPath()
+      for(const side of [-1,1]){
+        c.moveTo(4.44+side*radius,y)
+        c.lineTo(4.44+side*radius,7.9)
+        c.quadraticCurveTo(4.44+side*radius,6.08,4.44+side*.75,6.08)
+      }
+      if(d){
+        c.moveTo(4.44+radius,y)
+        c.arc(4.44,y,radius,0,Math.PI)
+      }
+      stroke(d?.047:.083,d?lilac:pink)
+    }
+    for(let i=0;i<9;i++){
+      const step=Math.PI/9,a=(i+.5)*step
+      c.beginPath();c.arc(4.44,y,r,a-step*.34,a+step*.34)
+      stroke(.135,'#b52677');stroke(.092,pink);stroke(.035,'#ffb4dd')
+      for(let j=-2;j<=2;j++){
+        const angle=a+j*.045
+        lights.push({x:4.44+r*Math.cos(angle),y:y+r*Math.sin(angle),r:.06,color:1,kind:'orbit',index:i*32/9})
+      }
+    }
+    indicators(11.3)
+  }
+  c.restore()
+  return lights
 }

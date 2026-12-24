@@ -32,7 +32,7 @@ export function createSplashes(canvas){
       const {points,x,y,age}=event
       point.set(x*10,.38,y*10).project(camera)
       const cx=(1+point.x)*width/2,cy=(1-point.y)*height/2
-      const color=points===10?'#66ffff':points===100?'#ff85da':'#ffd447'
+      const color=points===10?'#e7dcff':points===100?'#ff85da':'#ffd447'
       const t=age/.68
       ctx.save()
       ctx.translate(cx,cy)
